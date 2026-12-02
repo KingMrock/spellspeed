@@ -2535,7 +2535,7 @@
       mark(shown, 'aside', !!zoneMode); over.push(shown);
     }
     const canvas = [...stage.children].find(node => node.matches('canvas.od-fx'));
-    const passing = [...stage.children].filter(node => node.matches('.od-pop-signal,.od-throw'));
+    const passing = [...stage.children].filter(node => node.matches('.od-pop-signal,.od-throw,.dblite-video-flight-layer,.dblite-video-captions'));
     const seat = [lay.mode, table, lay.place || '', lay.stageW, lay.stageH, lay.boardW, lay.boardH, lay.peekH, lay.gap, lay.handRoom, hand.style.height, parts.length].join();
     buildSeat = seat;
     if (flat() && seat !== stageSeat) for (const node of [board, hand]) { node.style.removeProperty('left'); node.style.removeProperty('top'); }
@@ -4787,14 +4787,18 @@
     pos = Math.max(0, Math.min(RP.total, Math.round(pos)));
     if (viewer && !moving && !RP.playing) closeViewer(false);
     const from = RP.pos, step = moving && Math.abs(pos - from) <= 3, now = performance.now();
+    // A recorded public flight already shows this movement. Silent bookkeeping may precede the
+    // play. Leave other steps and their usual move / reveal animations alone.
+    const filmed = step && recordingOwn && pos > from && window.DBETTERRecorder?.animates?.(RP.model.plays[pos - 1], pos - 1);
     if (!step || pos < from) clearReveals();
-    RP.snapHand = !step;
+    RP.snapHand = !step || !!filmed;
     RP.pace = step ? Math.max(0.35, Math.min(1, (now - (RP.steppedAt ?? -1e4)) / 340)) : 1; RP.steppedAt = now;
     world(pos);
     // A step: the faces of what is seen here, made now from pictures decoded beforehand (predecode), are drawn whole in its first
     // frame. A jump leaves them to idle time (warmAhead).
     if (step && typeof window.newCardFront === 'function') for (const cs of drawnCards(RP.model.states[pos])) if (cs.front) miniNow(cs);
     if (!step) { lastMode = ''; wasAt = new Map(); oppShown = -1; flights.clear?.(); stopAttack(); }
+    if (filmed) { lastMode = ''; oppShown = -1; }
     lpShown = step ? lpShown : null;
     // Where the cards are is read before anything is written; then log, bar and board are laid out once for all three.
     if (step && shownView && lastMode && !drag) measured = measure();
@@ -4802,7 +4806,7 @@
     try { redraw(true); } finally { measured = null; }
     warmAhead(pos); predecode(pos);
     try { updateUsed(); } catch (error) { warn(error); }
-    if (step && pos > from) { for (let i = from; i < pos; i++) replayEffect(RP.model.plays[i], i); for (const u of RP.fxUses || []) if (u.part && u.pos > from && u.pos <= pos) { const card = allCards(G).find(c => keyOf(c) === u.id); if (card) popPart(data(card, 'id'), u.n, u.part); } }
+    if (step && pos > from) { for (let i = from; i < pos; i++) replayEffect(RP.model.plays[i], i, filmed && i === pos - 1); for (const u of RP.fxUses || []) if (u.part && u.pos > from && u.pos <= pos) { const card = allCards(G).find(c => keyOf(c) === u.id); if (card) popPart(data(card, 'id'), u.n, u.part); } }
     tellReaders(RP.playing ? 'play' : 'position');
     scrollReplayLog();
   }
@@ -4817,6 +4821,89 @@
     }
     return has([s.linkLeft, s.linkRight]) ? { who: cs.controller === RP.model.players[1] ? 'opp' : 'me', zone: 'EMZ', down: cs.down === true } : null;
   }
+  // The recorder draws on the board being recorded. Both layouts give their cells these physical
+  // spot names; DuelingBook's camera does not use the Spellspeed layout's hand coordinates.
+  function recordingSpot(state, id, material = true) {
+    for (const [seat, p] of state.players.entries()) {
+      const side = seat ? 'opp' : 'me';
+      for (const zone of ['hand', 'deck', 'extra', 'grave', 'banished', 'm', 's']) {
+        const index = p[zone].indexOf(id);
+        if (index >= 0) return { spot: side + '-' + zone + (zone === 'm' || zone === 's' ? index + 1 : ''), index, count: p[zone].length };
+      }
+      for (const [key, zone] of [['field', 'f'], ['pl', 'pl'], ['pr', 'pr'], ['skill', 'skill']])
+        if (p[key] === id) return { spot: side + '-' + zone };
+    }
+    for (const [key, zone] of [['linkLeft', 'll'], ['linkRight', 'lr']])
+      if (state[key] === id) return { spot: (state.cards[id].controller === RP.model.players[1] ? 'opp-' : 'me-') + zone };
+    if (material) {
+      const host = Object.keys(state.cards).find(key => state.cards[key].mats?.includes(id));
+      if (host != null) return recordingSpot(state, Number(host), false);
+    }
+    return null;
+  }
+  function recordingBox(place) {
+    if (!place) return null;
+    const { spot, index, count } = place;
+    const cell = spotNode(spot) || (/-(ll|lr)$/.test(spot) && shell.stage.querySelector(`[data-spot$="-${spot.slice(-2)}"]`));
+    const box = cell?.getBoundingClientRect();
+    if (!box?.width || !box.height) return null;
+    if (!spot.endsWith('-hand')) return { x: box.left, y: box.top, width: box.width, height: box.height };
+    const opp = spot === 'opp-hand', lay = lastLay;
+    // Concealed hands disclose their location, never which sleeve got a known card after a shuffle.
+    const visible = RP.show === 2 || RP.show === 1 && !opp;
+    const slot = visible ? index : Math.floor((count - 1) / 2);
+    if (opp) {
+      const width = lay.oppW || Math.round(lay.cw * .9), height = lay.oppH || Math.round(width * RATIO);
+      if (cell.classList.contains('od-oppline')) return { x: box.left + (box.width - width) / 2, y: box.top + (box.height - height) / 2, width, height };
+      const slots = lay.oppSlots ? lay.oppSlots(count) : handSteps(count, width, lay.boardW, Math.max(2, Math.round(lay.gap / 2)));
+      return { x: box.left + (slots.positions?.[slot] ?? slots.start + slots.step * slot), y: box.top + lay.peekH - height, width, height };
+    }
+    const strip = handBox(cell), plan = lay.db ? handSlots(count, lay) : handPlan(count, lay.handW, lay.handRoom, lay.gap, lay.mode === 'phone' ? 44 : 0, lay.handRowsMax).positions;
+    const position = plan[slot];
+    if (!position) return null;
+    const top = lay.mode === 'phone' ? position.row * (lay.handH + lay.gap) : handSlotTop(slot, count, lay);
+    return { x: strip.left + position.x, y: strip.top + top, width: lay.handW, height: lay.handH };
+  }
+  function recordingMove(play, index, publicName) {
+    if (!RP || !shownView || !lastLay || !Number.isInteger(index) || RP.model.plays[index] !== play || play?.id == null) return null;
+    const before = RP.model.states[index], after = RP.model.states[index + 1], card = before.cards[play.id];
+    if (!card || !after || before.game !== after.game) return null;
+    // Replays renumber the whole hand on some searches. The model preserves the same physical
+    // card's key through the shuffle, including when its old ID is immediately reused.
+    const next = after.cards[play.id]?.key === card.key ? play.id : Number(Object.keys(after.cards).find(id => after.cards[id].key === card.key));
+    const source = recordingSpot(before, play.id), destination = recordingSpot(after, next);
+    if (!source || !destination || source.spot === destination.spot) return null;
+    const from = recordingBox(source), to = recordingBox(destination);
+    if (!from || !to) return null;
+    // An event may contain private card data even for a face-down banish. Only the name actually
+    // printed for the moved card in this action's PUBLIC line authorizes a picture in the recording.
+    const named = typeof publicName === 'string' && publicName && [].concat(play.log || []).some(row =>
+      row?.type === 'duel' && window.DBLiteRules.publicMoveName(row.public_log) === publicName);
+    if (!named) return { from, to, image: null, kind: 'back' };
+    // The recorder can hide the stationary copy during its flight. Resolve after the board
+    // redraw, and only while this very card is visible in the expected hand or field slot.
+    const arrival = () => {
+      if (!RP || !shownView || !/-(?:hand|[ms][1-5]|f|pl|pr|ll|lr|skill)$/.test(destination.spot)) return null;
+      const current = RP.model.states[RP.pos], face = current.cards[next];
+      if (face?.key !== card.key || face.front?.name !== publicName || recordingSpot(current, next)?.spot !== destination.spot) return null;
+      if (destination.spot.endsWith('-hand') ? !(RP.show === 2 || RP.show === 1 && destination.spot === 'me-hand') : face.down) return null;
+      return spotNode(destination.spot)?.querySelector(`:scope > .od-card:not(.under)[data-card-id="${next}"]`) || null;
+    };
+    const known = [after.cards[next], card].find(c => c?.front?.name === publicName);
+    const portrait = known && minis.get(miniKey(known));
+    if (portrait) return { from, to, image: portrait, kind: 'card', arrival };
+    // The mini cache can be cold after a seek or when a buried card has never been drawn on
+    // this board. Build the print from the same authorized definition as the card overview.
+    const record = known?.front || (play.card?.name === publicName ? play.card : cardCatalog().names.get(refKey(publicName)));
+    if (record?.name === publicName && record.card_type) {
+      try {
+        const face = catalogFront({ ...record });
+        if (face) { face.classList.add('cardfront'); return { from, to, image: face, kind: 'native', arrival }; }
+      } catch (error) { warn(error); }
+    }
+    const print = Number(record?.id);
+    return { from, to, image: print > 0 ? `${IMG}low-res/${print}.jpg` : artNamed(publicName) || null, kind: 'art', arrival };
+  }
   // A replay record carries every card's name; only what this viewer's log names at that play may be shown (review #1: a card
   // banished face-down and returned to the hand showed its name although the log said "Returned banished card").
   function replayTold(d, i) {
@@ -4824,10 +4911,11 @@
     const at = i == null ? RP.pos : i + 1;
     return RP.log.some(e => e.pos === at && e.type === 'play' && !e.hidden && e.name === d.card.name);
   }
-  function replayEffect(d, i = null) {
+  function replayEffect(d, i = null, filmed = false) {
     playNoted();
     // After the frame that shows the play: the sound's own check of DuelingBook's mute button lays the page out.
     if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => setTimeout(() => replaySound(d), 0)); else replaySound(d);
+    if (filmed) return;
     const p = RP.players[d.username], card = d.id != null ? findCard(d.id) : null;
     try {
       if (d.play === 'Declare') { revealDeclared(p, d); playEffect({ play: 'Declare', id: d.id }); }
@@ -5184,6 +5272,7 @@
     for (const fn of tlReaders) { try { fn({ pos, changed, playing: RP.playing, scanning: false, mode }); } catch (error) { warn(error); } }
   }
   const ownTimeline = {
+    recordingMove,
     analyse: () => ({ all: RP.model.plays, total: RP.total, turns: RP.turns, phases: RP.phases, games: RP.games }), label: pos => replayWhere(pos).text, position: () => RP.pos,
     request: pos => seekReplay(pos, false), pause: () => playReplay(false), play: () => playReplay(true), root: () => bar, track: () => bar?.querySelector('.track'),
     players: () => [...RP.model.players],

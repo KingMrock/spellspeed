@@ -115,11 +115,12 @@
     for (const el of cards()) { const t = el._gsTransform, at = onScreen(el); map.set(el, [at?.x, at?.y, t?.rotation || 0, t?.scaleX || 1, faceShown(el), handOf(el)]); }
     return map;
   }
-  function glide(before, ms) {
+  function glide(before, ms, recordedCard) {
     if (!before || !ms || reduceMotion.matches) return;
     // Standard ease-in-out: a front-loaded curve made cards dart, since a move's first frame can come late.
     const easing = 'cubic-bezier(.4,0,.2,1)';
     for (const el of cards()) {
+      if (el === recordedCard) continue;
       const b = before.get(el), t = el._gsTransform, at = onScreen(el);
       if (!at) continue;
       if (!b || b[0] == null) { el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: ms, easing }); continue; }
@@ -154,6 +155,77 @@
     if (id == null) return null;
     const all = [window.player1, window.player2, window.player3, window.player4].flatMap(p => p?.all_cards_arr || []);
     return all.find(c => c?.data?.('id') == id) || all.find(c => c?.data?.('prev_ids')?.includes?.(id)) || null;
+  }
+  // The recorder uses native stage coordinates even when the pile viewer temporarily covers the source.
+  // Read only the movement's public description to select a route and to authorize artwork.
+  function recordingMove(play, index, publicName) {
+    const row = [].concat(play?.log || []).find(r => r?.type === 'duel' && typeof r.public_log === 'string');
+    if (!row) return null;
+    const text = row.public_log;
+    if (publicName && rules.publicMoveName(text) !== publicName) return null;
+    const source = /\bfrom (?:opponent.s )?(GY|graveyard|banish(?:ed)?|extra deck|deck)\b/i.exec(text)?.[1]?.toLowerCase();
+    const from = ({ gy:'grave', graveyard:'grave', banished:'banished', banish:'banished', 'extra deck':'extra', deck:'deck' })[source]
+      || (/^(?:returned|added|sent|special summoned) banished\b/i.test(text) ? 'banished' : null);
+    const field = /^(M|S)-(\d)$/i.exec(play.zone || '');
+    const to = ({ 'To B Deck':'deck','To T Deck':'deck','To Deck':'deck','To ED':'extra','To ED FU':'extra',
+      'To GY':'grave','Mill':'grave','Banish':'banished','Banish FD':'banished','To hand':'hand' })[play.play]
+      || (field && field[1].toLowerCase() + field[2]);
+    if (!from || !to) return null;
+    const players = [window.player1, window.player2, window.player3, window.player4].filter(Boolean);
+    const actor = players.find(p => p.username === play.username);
+    if (!actor) return null;
+    const card = cardById(play.id), owner = card?.data?.('owner');
+    const piles = { deck:'main_arr', extra:'extra_arr', grave:'grave_arr', banished:'banished_arr', hand:'hand_arr' };
+    const destination = players.find(p => p[piles[to]]?.includes?.(card) || (!!card && p[to] === card))
+      || (players.includes(owner) ? owner : actor);
+    const origin = /from opponent.s /i.test(text) ? players.find(p => p !== actor && p === owner) : actor;
+    const stage = document.getElementById('duel')?.getBoundingClientRect();
+    if (!stage?.width || !stage.height) return null;
+    function spot(player, zone) {
+      if (!player) return null;
+      if (zone === 'hand') {
+        // The middle of the visible hand does not disclose where a hidden returning card was inserted.
+        if (publicName && player.hand_arr?.includes(card) && card?.data?.('cardfront')?.data?.('name') === publicName
+          && card[0]?.isConnected && faceShown(card[0])) {
+          const slot = onScreen(card[0])?.r;
+          if (slot) return { x:slot.left, y:slot.top, width:slot.width, height:slot.height };
+        }
+        const hand = (player.hand_arr || []).map(c => onScreen(c[0])).filter(Boolean);
+        if (hand.length) {
+          const xs = hand.map(h => h.x), r = hand[0].r;
+          return { x:(Math.max(...xs) + Math.min(...xs) - r.width) / 2, y:r.top, width:r.width, height:r.height };
+        }
+      }
+      const x = zone === 'hand' ? 485 : player[zone + 'X'], y = player[zone + 'Y'];
+      if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+      const sx = stage.width / 1024, sy = stage.height / 640, width = (zone === 'hand' ? 100 : 59.4) * sx;
+      const height = width * 1185 / 813;
+      return { x:stage.left + x * sx - width / 2, y:stage.top + y * sy - height / 2, width, height };
+    }
+    const a = spot(origin, from), b = spot(destination, to);
+    if (!a || !b) return null;
+    const printedName = c => c?.data?.('cardfront')?.data?.('name');
+    let image = null, kind = publicName ? 'art' : 'back';
+    if (publicName) {
+      const shown = printedName(card) === publicName ? card : players.flatMap(p => p.all_cards_arr || []).find(c => printedName(c) === publicName);
+      const front = shown?.[0]?.querySelector('.cardfront'), art = front?.querySelector('img.pic');
+      if (art && rules.pageImage(art.currentSrc || art.src)) {
+        const rendered = front.querySelector('.card_color,.monster_color,.spell_color,.trap_color,.card_border');
+        if (rendered && front.querySelector('.name_txt')?.textContent.trim() === publicName) {
+          image = front; kind = 'native';
+        } else image = art;
+      }
+    }
+    const arrival = () => {
+      // Only a distinct, publicly shown card can disappear underneath its incoming face.
+      // Keep piles and concealed or shuffled hand slots intact.
+      if ((to !== 'hand' && !field) || !publicName || printedName(card) !== publicName) return null;
+      const node = card?.[0];
+      if (!node?.isConnected || !faceShown(node)) return null;
+      const here = to === 'hand' ? destination.hand_arr?.includes(card) : destination[to] === card;
+      return here ? node : null;
+    };
+    return { from:a, to:b, image, kind, arrival };
   }
   function content(card) { const node = card?.[0]?.querySelector(':scope > .content'); return node?.isConnected && node.getClientRects().length ? node : null; }
   // DBETTER's declaration glow (workbench's look), on the card's centred layer so it follows the card.
@@ -273,7 +345,9 @@
       cancelCues();
       try { window.pauseE?.(); core.seek(pos); }
       catch (error) { console.warn('Spellspeed rewind:', error); playing = false; scan = 0; }
-      glide(before, ms);
+      const landed = position(), lastPlay = recordingHere && landed > from && analyse().all[landed - 1];
+      const recordedCard = lastPlay && window.DBETTERRecorder?.animates?.(lastPlay, landed - 1) ? cardById(lastPlay.id)?.[0] : null;
+      glide(before, ms, recordedCard);
       if (cue && position() > from) cues(from, position(), cue, ms);
     }
     landingMode = fromPlayer ? (scan ? 'scan' : 'play') : 'seek';
@@ -830,7 +904,7 @@
     document.querySelectorAll('#spark > svg').forEach(node => node.remove());
     try { window.spark?.stop?.(); } catch {}
   });
-  window.DBETTERRewind = Object.freeze({ render, request, nextGame, label, describe, analyse, position,
+  window.DBETTERRewind = Object.freeze({ render, request, nextGame, label, describe, analyse, position, recordingMove,
     playing: () => playing, scanning: () => !!scan,
     pause: () => { if (playing || scan || hold) togglePlay(); },
     play: () => { if (!playing || scan || hold) { hold = 0; scan = 0; playing = true; render(); schedule(); } },

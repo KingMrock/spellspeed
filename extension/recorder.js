@@ -134,9 +134,84 @@
       if (chat) return { lane: 'chat', text: [row.username, text.replace(/^"([\s\S]*)"$/, '$1')].filter(Boolean).join(' · ') };
       // Inventory and targeting lines share these words. Only a card movement with a pile as its source qualifies.
       if (/\bfrom (?:opponent.s )?(?:GY|graveyard|banish(?:ed)?|(?:extra )?deck)\b|^(?:\w+\s+){1,2}banished\b/i.test(text))
-        return { lane: 'move', text };
+        return { lane: 'move', text, name: rules.publicMoveName(text) };
     }
     return null;
+  }
+
+  // The shared tab can already display a remote card face, even when its pixels cannot be read from
+  // a script canvas. Animate the card inside the captured board and let the browser composite it once.
+  const TRAVEL_MS = 1380;
+  function recordingFlight(region) {
+    const layer = document.createElement('div'); layer.className = 'dblite-video-flight-layer'; layer.setAttribute('aria-hidden', 'true');
+    region?.append(layer);
+    let active = null, card = null, arrival = null, landing = 0;
+    function revealArrival() { arrival?.classList.remove('dblite-video-arriving'); arrival = null; }
+    function clear() { clearTimeout(landing); revealArrival(); card?.remove(); card = null; active = null; }
+    function display(cue) {
+      if (active === cue) return;
+      clear();
+      const elapsed = cue ? performance.now() - cue.start : Infinity;
+      if (!cue?.move || elapsed < 0 || elapsed >= TRAVEL_MS) return;
+      active = cue;
+      const { from, to, image, kind } = cue.move, rect = layer.getBoundingClientRect();
+      if (!(rect.width && rect.height)) return;
+      const sx = layer.clientWidth / rect.width || 1, sy = layer.clientHeight / rect.height || 1;
+      const size = Math.min(rect.width * .23, rect.height * .25);
+      const width = Math.max(size, Math.min(from.width, to.width)), height = width * 1.455;
+      const center = (a, b, span, limit) => Math.max(span / 2, Math.min(limit - span / 2, (a + b) / 2));
+      const mx = center(from.x + from.width / 2 - rect.left, to.x + to.width / 2 - rect.left, width, rect.width);
+      const my = center(from.y + from.height / 2 - rect.top, to.y + to.height / 2 - rect.top, height, rect.height);
+      const travel = (x, y, w, h) => 'translate3d(' + ((x - width / 2) * sx) + 'px,' + ((y - height / 2) * sy) + 'px,0) scale(' + (w / width) + ',' + (h / height) + ')';
+      const endpoint = r => travel(r.x + r.width / 2 - rect.left, r.y + r.height / 2 - rect.top, r.width, r.height);
+      const read = travel(mx, my, width, height), finish = endpoint(to);
+      card = document.createElement('div'); card.className = 'dblite-video-flight';
+      card.style.width = width * sx + 'px'; card.style.height = height * sy + 'px'; card.style.fontSize = width * sx * .105 + 'px';
+      const printed = kind === 'native' && image?.matches?.('.cardfront');
+      card.dataset.face = !cue.name ? 'back' : !image ? 'missing' : printed || kind === 'card' ? 'card' : 'art';
+      const name = document.createElement('span'); name.textContent = cue.name;
+      let face;
+      if (printed) {
+        face = image.cloneNode(true);
+        face.inert = true;
+        for (const node of [face, ...face.querySelectorAll('*')]) {
+          node.removeAttribute('id'); node.removeAttribute('tabindex');
+          for (const attr of node.getAttributeNames()) if (attr.startsWith('on')) node.removeAttribute(attr);
+        }
+        // DuelingBook lays out the printed frame, foil, text, stats and illustration at this intrinsic size.
+        // Leave those children at their native coordinates and scale their common parent once.
+        const pw = image.offsetWidth || 813, ph = image.offsetHeight || 1185;
+        face.classList.add('dblite-video-print');
+        face.style.setProperty('width', pw + 'px', 'important'); face.style.setProperty('height', ph + 'px', 'important');
+        face.style.setProperty('transform', 'scale(' + (width * sx / pw) + ',' + (height * sy / ph) + ')', 'important');
+      } else if (image instanceof HTMLCanvasElement) {
+        face = document.createElement('canvas'); face.width = image.width; face.height = image.height;
+        face.getContext('2d').drawImage(image, 0, 0);
+      } else if (image) {
+        face = document.createElement('img'); face.alt = '';
+        face.src = typeof image === 'string' ? image : image.currentSrc || image.src;
+        face.addEventListener('error', () => { face.hidden = true; if (face.parentNode) face.parentNode.dataset.face = 'missing'; }, { once: true });
+      }
+      if (face) card.append(face);
+      if (cue.name) card.append(name);
+      layer.append(card);
+      const motion = card.animate([
+        { transform: endpoint(from), offset: 0, easing: 'cubic-bezier(.22,.62,.34,1)' },
+        { transform: read, offset: .33 }, { transform: read, offset: .64, easing: 'cubic-bezier(.52,.05,.38,.98)' },
+        { transform: finish, opacity: 1, offset: .92 }, { transform: finish, opacity: 0, offset: 1 }
+      ], { duration: TRAVEL_MS, fill: 'both' });
+      motion.currentTime = elapsed;
+      // The replay's after-state is already on screen. Keep that card's layout slot, then
+      // uncover its settled real face as the flying copy fades out over the same position.
+      arrival = cue.move.arrival?.() || null;
+      if (arrival && elapsed < TRAVEL_MS * .92) {
+        arrival.classList.add('dblite-video-arriving');
+        landing = setTimeout(revealArrival, TRAVEL_MS * .92 - elapsed);
+      }
+      const shown = card;
+      motion.onfinish = () => { if (card === shown) clear(); };
+    }
+    return { display, close() { clear(); layer.remove(); } };
   }
 
   function recordingCaptions(region, fallback) {
@@ -144,13 +219,23 @@
     const position = () => ownClock ? source.position?.() ?? 0 : (window.previous_plays || []).length;
     const plays = () => ownClock ? source.analyse?.().all || [] : window.previous_plays || [];
     const lanes = { move: [], chat: [] };
+    const flight = recordingFlight(region), prepared = new Map();
+    function moveFor(play, index, name) {
+      if (name == null || !source?.recordingMove) return null;
+      if (prepared.has(index)) return prepared.get(index);
+      let move;
+      try { move = source.recordingMove(play, index, name); } catch { return null; }
+      if (!move || ![move.from, move.to].every(r => r && Number.isFinite(r.x) && Number.isFinite(r.y) && Number.isFinite(r.width) && r.width > 0 && Number.isFinite(r.height) && r.height > 0)) return null;
+      if (!name) move = { from: move.from, to: move.to, image: null, kind: 'back' };
+      prepared.set(index, move); return move;
+    }
     let last = position(), panel;
     if (fallback) {
       panel = document.createElement('div'); panel.className = 'dblite-video-captions';
       region?.append(panel);
     }
     const now = () => performance.now();
-    function enqueue({ lane, text }) {
+    function enqueue({ lane, text, name }, move) {
       // Split long chat messages into consecutive subtitles so low-quality exports can show every word.
       const pages = [text];
       if (lane === 'chat' && text.length > 94) {
@@ -164,19 +249,26 @@
       for (const line of pages) {
         const queue = lanes[lane], start = Math.max(now(), queue.at(-1)?.readUntil || 0);
         const reading = Math.min(5200, Math.max(lane === 'chat' ? 1800 : 1350, line.split(/\s+/).length * 200));
-        queue.push({ text: line, start, readUntil: start + reading, end: start + Math.max(reading, lane === 'chat' ? 6500 : 3600) });
+        queue.push({ text: line, name, move, start, readUntil: start + Math.max(reading, move ? TRAVEL_MS : 0), end: start + Math.max(reading, lane === 'chat' ? 6500 : 3600) });
       }
     }
     function sync(pos = position()) {
-      if (pos < last) { lanes.move.length = 0; lanes.chat.length = 0; }
+      if (pos < last) { lanes.move.length = 0; lanes.chat.length = 0; prepared.clear(); flight.display(null); }
       if (pos > last) {
         const all = plays();
-        for (let i = last; i < pos; i++) { const item = publicCaption(all[i]); if (item) enqueue(item); }
+        for (const i of prepared.keys()) if (i < last) prepared.delete(i);
+        for (let i = last; i < pos; i++) {
+          const item = publicCaption(all[i]);
+          if (item) enqueue(item, moveFor(all[i], i, item.name));
+          prepared.delete(i);
+        }
       }
       last = pos;
       for (const queue of Object.values(lanes)) {
         while (queue.length > 1 && queue[1].start <= now() || queue.length && queue[0].end <= now()) queue.shift();
       }
+      const moving = lanes.move[0];
+      flight.display(moving?.move && now() >= moving.start && now() < moving.start + TRAVEL_MS ? moving : null);
       if (panel) {
         const text = [lanes.move[0]?.text, lanes.chat[0] && 'Chat · ' + lanes.chat[0].text].filter(Boolean).join('\n');
         if (panel.textContent !== text) panel.textContent = text;
@@ -190,10 +282,12 @@
       for (let i = from; i < to; i++) if (all[i]?.play === 'Duel message' && publicCaption(all[i])) return i + 1;
     });
     return { lanes, sync,
+      animates(play, index) { return !!moveFor(play, index, publicCaption(play)?.name); },
       delay(from, to) {
         sync(from);
         const all = plays();
-        let wait = 0;
+        const moving = lanes.move.at(-1);
+        let wait = moving?.move ? Math.max(0, moving.start + TRAVEL_MS - now()) : 0;
         for (let i = from; i < to; i++) {
           const caption = publicCaption(all[i]);
           if (caption) wait = Math.max(wait, (lanes[caption.lane].at(-1)?.readUntil || 0) - now());
@@ -201,7 +295,7 @@
         return wait;
       },
       pending() { return Object.values(lanes).some(queue => (queue.at(-1)?.readUntil || 0) > now()); },
-      close() { if (unsubscribe) unsubscribe(); if (unstop) unstop(); panel?.remove(); }
+      close() { if (unsubscribe) unsubscribe(); if (unstop) unstop(); flight.close(); panel?.remove(); }
     };
   }
   function drawCaptions(ctx, width, top, size, lanes) {
@@ -232,7 +326,15 @@
     const [track] = stream.getVideoTracks(), canvas = document.createElement('canvas');
     if (!track || typeof canvas.captureStream !== 'function') return null;
     const video = document.createElement('video'); video.muted = true; video.playsInline = true; video.srcObject = stream;
-    try { await video.play(); } catch { return null; }
+    // A completely static shared tab can grant a track but withhold its first frame until
+    // playback changes the board. Fall back to the original stream so the replay can start.
+    let startup;
+    const playing = await Promise.race([
+      video.play().then(() => true, () => false),
+      new Promise(resolve => { startup = setTimeout(() => resolve(false), 1800); })
+    ]);
+    clearTimeout(startup);
+    if (!playing) { video.srcObject = null; return null; }
     if (!video.videoWidth) await new Promise(resolve => { video.addEventListener('loadedmetadata', resolve, { once: true }); setTimeout(resolve, 1500); });
     const width = video.videoWidth || preset.width, height = video.videoHeight || preset.height, ratio = Math.min(1, preset.width / width, preset.height / height);
     canvas.width = Math.max(16, Math.round(width * ratio / 16) * 16); canvas.height = Math.max(16, Math.round(height * ratio / 16) * 16);
@@ -543,6 +645,19 @@
   // font is !important because DuelingBook writes an inline font-size on every select when the window resizes.
   const style = document.createElement('style');
   style.textContent = `
+    html.dblite-recording .dblite-video-arriving{visibility:hidden!important}
+    .dblite-video-flight-layer{position:absolute!important;inset:0!important;z-index:2147481900!important;overflow:hidden!important;pointer-events:none!important}
+    .dblite-video-flight{position:absolute!important;left:0;top:0;display:block;box-sizing:border-box;overflow:hidden;border-radius:4%;background:#272523;color:#fff;box-shadow:0 2px 6px #000b,0 0 0 1px #cabba8;will-change:transform,opacity}
+    .dblite-video-flight>.dblite-video-print{position:absolute!important;left:0!important;top:0!important;margin:0!important;padding:0!important;display:block!important;visibility:visible!important;opacity:1!important;transform-origin:0 0!important;pointer-events:none!important}
+    .dblite-video-print :is(div,span,img){position:absolute;box-sizing:content-box}
+    .dblite-video-flight>img,.dblite-video-flight>canvas{display:block;width:100%;height:100%;object-fit:fill}
+    .dblite-video-flight[data-face=art]{display:flex;flex-direction:column;justify-content:center;padding:.3em;background:#1f242d}
+    .dblite-video-flight[data-face=art]>img,.dblite-video-flight[data-face=art]>canvas{flex:1;min-height:0;object-fit:contain}
+    .dblite-video-flight>span{display:block;position:absolute;inset:auto 0 0;padding:.52em .5em;background:#141720eb;color:#fff;font:600 1em/1.12 system-ui;overflow-wrap:anywhere;white-space:normal;text-align:left}
+    .dblite-video-flight[data-face=art]>span{position:static;order:-1;padding:.28em .25em .42em;background:transparent}
+    .dblite-video-flight[data-face=card]>span{display:none}
+    .dblite-video-flight[data-face=back]{background:repeating-linear-gradient(45deg,#26354d 0 3px,#2e405b 3px 6px);border:3px solid #49566b;box-shadow:inset 0 0 0 2px #151d29,0 2px 6px #000b}
+    .dblite-video-flight[data-face=missing]>span{inset:0;display:grid;align-content:center}
     .dblite-video-captions:not([hidden]):not(:empty){position:absolute!important;z-index:2147482000!important;left:2%;right:2%;bottom:1%;padding:.4em .65em;white-space:pre-wrap;overflow-wrap:anywhere;pointer-events:none;background:#101723f5;color:#f6f8fb;border-radius:4px;font:600 clamp(14px,1.65vw,24px)/1.2 system-ui}
     #dblite-record{position:fixed;left:12px;bottom:62px;z-index:2147483000;display:flex;flex-wrap:wrap;gap:2px;align-items:center;max-width:min(560px,calc(100vw - 24px));background:var(--ssp-panel);border:1px solid var(--ssp-line);border-radius:6px;padding:3px 4px;color:var(--ssp-text);font:10px/1.25 system-ui,sans-serif;box-shadow:0 6px 18px #0007}
     #dblite-record[hidden],#dblite-record [hidden]{display:none!important}
@@ -558,5 +673,5 @@
   `;
   document.head.append(style);
   setInterval(() => update(false), 1000); update();
-  window.DBETTERRecorder = Object.freeze({ start: startRecording, stop: stopRecording, recording: () => !!session, captionDelay: (from, to) => session?.captions?.delay(from, to) || 0, mimeType, fileName, update, webmDuration, qualities: QUALITIES });
+  window.DBETTERRecorder = Object.freeze({ start: startRecording, stop: stopRecording, recording: () => !!session, animates: (play, index) => session?.captions?.animates(play, index) || false, captionDelay: (from, to) => session?.captions?.delay(from, to) || 0, mimeType, fileName, update, webmDuration, qualities: QUALITIES });
 })();

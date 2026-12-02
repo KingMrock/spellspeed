@@ -765,5 +765,9 @@
       if (!entries.some(entry => entry?.data === data)) entries.push({ data, label });
     return entries;
   }
-  root.DBLiteRules = { addFieldZoneEntries, hookResetOrder, dbuddy, dbuddyPileAction, onDbuddy, duelOn, duelBoard, boardShape, skipInput,cleanFanClone, imageReady, replaceArtwork, defaultChat, chatList, preferenceGroups, shortcutActions, layoutPlan, clampFloating, offsetBox, boxBlocked, defaults, defaultKeys, validKey, keyLabel, settings, classicLook, lookPatch, calmMotion, comfortMotion, motionPatch, layouts, layoutOf, layoutPatch, effects, effectsOf, effectsPatch, tourIds, tourPatch, lookChoice, lookAnswered, lookChoiceNext, guideGroups, guideItems, guideIds, guideVideos, quickPatch, pageImage, duelServer, replayUrl, cardUrl, cardPalette, dropAction, hostChoices, hasHook, markHook, neuron };
+  // Only a name in the moved-card position of the public sentence can supply artwork for a recording.
+  function publicMoveName(text) {
+    return typeof text === 'string' ? /^(?:Added|Returned|Special Summoned|Banished|Placed|Sent|Moved|Attached|Detached|Milled|Overlaid)\s+(?:banished\s+)?["“](.+?)["”](?=\s+(?:from|to|in|face[- ]down|\(\d)|$)/i.exec(text)?.[1] || '' : '';
+  }
+  root.DBLiteRules = { publicMoveName, addFieldZoneEntries, hookResetOrder, dbuddy, dbuddyPileAction, onDbuddy, duelOn, duelBoard, boardShape, skipInput,cleanFanClone, imageReady, replaceArtwork, defaultChat, chatList, preferenceGroups, shortcutActions, layoutPlan, clampFloating, offsetBox, boxBlocked, defaults, defaultKeys, validKey, keyLabel, settings, classicLook, lookPatch, calmMotion, comfortMotion, motionPatch, layouts, layoutOf, layoutPatch, effects, effectsOf, effectsPatch, tourIds, tourPatch, lookChoice, lookAnswered, lookChoiceNext, guideGroups, guideItems, guideIds, guideVideos, quickPatch, pageImage, duelServer, replayUrl, cardUrl, cardPalette, dropAction, hostChoices, hasHook, markHook, neuron };
 })(globalThis);
