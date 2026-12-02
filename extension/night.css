@@ -1238,7 +1238,7 @@ html:where(:not(.dblite-dbuddy-theme)).dbetter-night #decklist_cb:has(option:che
 
 /* Loaded at document_start: hide each native profile until its own size and
    position are ready, including live entries, reconnects and replay resets. */
-html.dblite-profile-layout #duel .duel_avatar:not(.dblite-history-profile) {
+html.dblite-profile-layout:not(.dblite-loader-failed) #duel .duel_avatar:not(.dblite-history-profile) {
   visibility:hidden !important;
 }
 

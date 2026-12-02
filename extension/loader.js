@@ -269,6 +269,8 @@
     window.postMessage({ type: 'DBLITE_SETTINGS', settings: currentSettings }, location.origin);
   }
   start().catch(error => {
+    // Bootstrap can still receive a theme change after startup fails. Keep native profiles visible for this page.
+    document.documentElement.classList.add('dblite-loader-failed');
     document.documentElement.classList.remove('dblite-profile-layout', 'dblite-constructor-layout');
     console.warn('Spellspeed:', error.message);
   });
