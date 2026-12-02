@@ -1,0 +1,15 @@
+name: Feature request
+description: Suggest a change to the way you play, build decks or watch replays.
+body:
+  - type: textarea
+    id: outcome
+    attributes:
+      label: What would you like to do?
+      description: Tell us where you are in Spellspeed and what you want to accomplish.
+    validations:
+      required: true
+  - type: textarea
+    id: example
+    attributes:
+      label: What would a good result look like?
+      placeholder: In a replay, I could…
