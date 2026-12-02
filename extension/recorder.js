@@ -176,6 +176,10 @@
         face.inert = true;
         for (const node of [face, ...face.querySelectorAll('*')]) {
           node.removeAttribute('id'); node.removeAttribute('tabindex');
+          if (node.localName === 'img') {
+            node.removeAttribute('srcset');
+            if (!rules.pageImage(node.getAttribute('src'))) node.removeAttribute('src');
+          }
           for (const attr of node.getAttributeNames()) if (attr.startsWith('on')) node.removeAttribute(attr);
         }
         // DuelingBook lays out the printed frame, foil, text, stats and illustration at this intrinsic size.
@@ -189,7 +193,9 @@
         face.getContext('2d').drawImage(image, 0, 0);
       } else if (image) {
         face = document.createElement('img'); face.alt = '';
-        face.src = typeof image === 'string' ? image : image.currentSrc || image.src;
+        const printableArt = rules.pageImage(typeof image === 'string' ? image : image.currentSrc || image.src);
+        if (printableArt) face.src = printableArt;
+        else { face.hidden = true; card.dataset.face = 'missing'; }
         face.addEventListener('error', () => { face.hidden = true; if (face.parentNode) face.parentNode.dataset.face = 'missing'; }, { once: true });
       }
       if (face) card.append(face);
