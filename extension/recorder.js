@@ -219,7 +219,10 @@
     const position = () => ownClock ? source.position?.() ?? 0 : (window.previous_plays || []).length;
     const plays = () => ownClock ? source.analyse?.().all || [] : window.previous_plays || [];
     const lanes = { move: [], chat: [] };
-    const flight = recordingFlight(region), prepared = new Map();
+    // In the rebuilt DB look the entire duel is the crop. Its chat rail is painted in a
+    // sibling stacking context above the stage, so mount the recording overlay above both.
+    const host = region?.closest('.dblite-own[data-look=db]') || region;
+    const flight = recordingFlight(host), prepared = new Map();
     function moveFor(play, index, name) {
       if (name == null || !source?.recordingMove) return null;
       if (prepared.has(index)) return prepared.get(index);
@@ -232,7 +235,7 @@
     let last = position(), panel;
     if (fallback) {
       panel = document.createElement('div'); panel.className = 'dblite-video-captions';
-      region?.append(panel);
+      host?.append(panel);
     }
     const now = () => performance.now();
     function enqueue({ lane, text, name }, move) {
