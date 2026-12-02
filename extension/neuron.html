@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en" data-dbetter-theme="night"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Send to Neuron</title><link rel="icon" href="icon32.png"><link rel="stylesheet" href="night.css">
+<style>
+:root{background:var(--ssp-ground);color:var(--ssp-text)}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.55 system-ui,'Segoe UI',sans-serif}
+main{max-width:600px;margin:0 auto;padding:clamp(16px,6vh,64px) 16px 32px}
+h1{margin:0 0 4px;font-size:22px;line-height:1.25}
+.deck{margin:0 0 18px;color:var(--ssp-muted)}
+p{margin:0 0 12px}
+ul{margin:4px 0 16px;padding-left:20px}
+.missing{padding:12px 14px;border:1px solid var(--ssp-line);border-radius:8px;background:var(--ssp-panel);margin-bottom:16px}
+.missing ul{margin-bottom:0}
+label{display:flex;gap:8px;align-items:center;margin:4px 0 18px;cursor:pointer}
+input[type=checkbox]{margin:0;accent-color:var(--ssp-accent)}
+.actions{display:flex;gap:10px;flex-wrap:wrap}
+button{padding:8px 18px;border:1px solid var(--ssp-line);border-radius:6px;background:var(--ssp-panel-2);color:inherit;font:inherit;cursor:pointer}
+button#continue{background:var(--ssp-accent);border-color:var(--ssp-accent);color:var(--ssp-on-accent,#0b1a14);font-weight:600}
+button:disabled{opacity:.6;cursor:default}
+.error{margin-top:14px;color:var(--ssp-danger,#e46c5b)}
+[hidden]{display:none!important}
+</style>
+<script src="neuron.js" defer></script></head>
+<body><main>
+<h1>Send this deck to Neuron</h1>
+<p class="deck" id="deck-line" hidden></p>
+<p id="loading">Reading the deck…</p>
+<p id="expired" hidden>This deck is no longer waiting here. Export it again from the deck builder.</p>
+<section id="ask" hidden>
+<div id="warning">
+<p>Spellspeed opens Konami's Card Database. You sign in there yourself; Spellspeed then adds one new deck to My Deck and fills it in. You check it and press Save, and the deck shows up in Neuron.</p>
+<p>Konami's terms forbid "unauthorized third-party software" on their services, and Konami may suspend accounts that break them. Spellspeed never presses Save for you, but using this is your choice.</p>
+</div>
+<div class="missing" id="missing" hidden>
+<p>Neuron won't get these cards (Konami has no card for them):</p>
+<ul id="missing-list"></ul>
+</div>
+<label id="dismiss-row"><input type="checkbox" id="dismiss"> Don't show this again</label>
+<div class="actions"><button type="button" id="continue">Continue</button><button type="button" id="cancel">Cancel</button></div>
+<p class="error" id="error" role="alert" hidden></p>
+</section>
+</main></body></html>

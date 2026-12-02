@@ -272,6 +272,7 @@
   }
   const shown = node => { const native = document.getElementById(node.dataset.kind === 'ok' ? 'good_btn' : 'think_btn'); return !!native && native.getClientRects().length > 0 && getComputedStyle(native).visibility !== 'hidden'; };
   const setHidden = (node, hidden) => { if (node && node.hidden !== hidden) node.hidden = hidden; };
+  let avatarBox = null, avatarDirty = true;
   function phoneUi(active) {
     const portrait = innerHeight > innerWidth;
     if (active && !bar) {
@@ -290,13 +291,18 @@
     const draw = document.getElementById('draw_btn');
     draw?.classList.toggle('dbetter-phone-hidden', !!active && draw.value === 'View Replay');
     if (bar) {
-      // Written only on change (this runs twice a second).
-      setHidden(fullscreenButton, fullscreen()); setHidden(findButton, !duelFind());
+      setHidden(fullscreenButton, fullscreen()); setHidden(findButton, !active || !duelFind());
       setHidden(chatButton, true); // Quick chat lives beside the chat input on touch too.
-      setHidden(okButton, !shown(okButton)); setHidden(thinkButton, !shown(thinkButton));
+      setHidden(okButton, !active || portrait || !shown(okButton)); setHidden(thinkButton, !active || portrait || !shown(thinkButton));
       setHidden(signalRow, !active || portrait || okButton.hidden && thinkButton.hidden && chatButton.hidden);
       // Under your profile, in the column right of the action histories.
-      const profile = document.getElementById('avatar1'), box = profile?.getClientRects().length ? profile.getBoundingClientRect() : null;
+      if (!signalRow.hidden && avatarDirty) {
+        const profile = document.getElementById('avatar1');
+        avatarBox = profile?.getClientRects().length ? profile.getBoundingClientRect() : null;
+        // A native profile can appear after the signals.
+        avatarDirty = !avatarBox;
+      }
+      const box = avatarBox;
       if (box && !signalRow.hidden) {
         const left = Math.round(Math.min(box.left, innerWidth - 58)) + 'px', top = Math.round(box.bottom + 10) + 'px', width = Math.round(Math.max(box.width, 52)) + 'px';
         if (signalRow.style.left !== left) signalRow.style.left = left;
@@ -314,8 +320,8 @@
         notice.append(text, button('Full screen', 'Full screen, landscape'), close);
         document.body?.append(notice);
       }
-      notice.hidden = false;
-    } else if (notice) notice.hidden = true;
+      setHidden(notice, false);
+    } else setHidden(notice, true);
   }
   const style = document.createElement('style');
   style.textContent = `
@@ -392,22 +398,60 @@
     if (html.classList.contains('dbetter-cutout-left') !== wantLeft) html.classList.toggle('dbetter-cutout-left', wantLeft);
     if (html.classList.contains('dbetter-cutout-right') !== wantRight) html.classList.toggle('dbetter-cutout-right', wantRight);
   }
+  const phoneFitEnabled = () => config.touchControls && config.touchLayout && phone();
+  let phoneFrame = null, phoneFallback = null, cutoutDirty = false, phoneNodes = [];
+  function schedulePhone(layout = false) {
+    if (!window.document || document.hidden || window.DBETTERRebuilding || !phoneFitEnabled()) return;
+    if (layout) avatarDirty = true;
+    if (phoneFrame !== null) return;
+    phoneFrame = requestAnimationFrame(() => { phoneFrame = null; refreshPhone(); });
+  }
+  const phoneObserver = new MutationObserver(() => schedulePhone(true));
+  const phoneSizes = typeof ResizeObserver === 'function' ? new ResizeObserver(() => schedulePhone(true)) : null;
+  function watchPhoneLayout(active) {
+    const nodes = active ? ['content', 'duel', 'avatar1', 'good_btn', 'think_btn', 'draw_btn'].map(id => document.getElementById(id)) : [];
+    if (nodes.length === phoneNodes.length && nodes.every((node, i) => node === phoneNodes[i])) return;
+    phoneNodes = nodes; avatarDirty = true; avatarBox = null;
+    phoneObserver.disconnect(); phoneSizes?.disconnect();
+    for (const node of nodes) if (node) phoneObserver.observe(node, { attributes: true, attributeFilter: ['class', 'style', 'hidden', 'value'] });
+    for (const node of nodes.slice(0, 3)) if (node) phoneSizes?.observe(node);
+  }
+  function refreshPhone() {
+    if (document.hidden || window.DBETTERRebuilding || !phoneFitEnabled()) return;
+    watchPhoneLayout(true); phoneUi(true);
+    if (cutoutDirty) { cutoutDirty = false; markCutout(); }
+  }
   function apply() {
+    if (document.hidden || window.DBETTERRebuilding) return;
     const touch = config.touchControls, phoneFit = touch && config.touchLayout && phone();
     document.documentElement.classList.toggle('dbetter-touch', touch && phone());
     document.documentElement.classList.toggle('dbetter-phone', phoneFit);
     if (!touch) cancel();
     fitViewport(phoneFit);
-    phoneUi(phoneFit); markCutout();
+    if (phoneFit) viewportObserver.observe(document.head || document.documentElement, viewportOptions);
+    else viewportObserver.disconnect();
+    watchPhoneLayout(phoneFit); avatarDirty = true;
+    if (phoneFit || bar) phoneUi(phoneFit);
+    if (phone()) markCutout();
+    if (phoneFit && phoneFallback === null) phoneFallback = setInterval(refreshPhone, 1000);
+    else if (!phoneFit && phoneFallback !== null) { clearInterval(phoneFallback); phoneFallback = null; }
   }
   // DuelingBook rewrites its viewport tag while starting up in mobile mode.
-  const viewportObserver = new MutationObserver(() => { if (!window.DBETTERRebuilding && window.document && config.touchControls && config.touchLayout && phone()) fitViewport(true); });
-  viewportObserver.observe(document.head || document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['content'] });
-  window.addEventListener('dbetter-rebuild-begin', () => viewportObserver.disconnect());
-  window.addEventListener('dbetter-rebuild-end', () => { viewportObserver.observe(document.head || document.documentElement, {childList:true,subtree:true,attributes:true,attributeFilter:['content']}); apply(); });
-  setInterval(() => { if (!window.DBETTERRebuilding && (bar || document.querySelector('.dbetter-phone-hidden'))) phoneUi(config.touchControls && config.touchLayout && phone()); }, 500);
-  window.addEventListener('resize', () => { phoneUi(config.touchControls && config.touchLayout && phone()); markCutout(); });
-  for (const type of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(type, () => phoneUi(config.touchControls && config.touchLayout && phone()));
+  const viewportObserver = new MutationObserver(() => { if (window.document && !document.hidden && !window.DBETTERRebuilding && phoneFitEnabled()) fitViewport(true); });
+  const viewportOptions = { childList: true, subtree: true, attributes: true, attributeFilter: ['content'] };
+  window.addEventListener('dbetter-rebuild-begin', () => { viewportObserver.disconnect(); watchPhoneLayout(false); });
+  window.addEventListener('dbetter-rebuild-end', apply);
+  window.addEventListener('resize', () => { cutoutDirty = true; schedulePhone(true); });
+  for (const type of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(type, () => schedulePhone(true));
+  for (const type of ['click', 'change']) document.addEventListener(type, () => schedulePhone(), true);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      if (phoneFallback !== null) { clearInterval(phoneFallback); phoneFallback = null; }
+      viewportObserver.disconnect();
+      watchPhoneLayout(false);
+    } else apply();
+  });
+  window.matchMedia?.('(pointer: coarse)').addEventListener?.('change', apply);
   window.addEventListener('message', event => {
     if (event.source !== window || event.origin !== location.origin || event.data?.type !== 'DBLITE_SETTINGS') return;
     config = rules.settings(event.data.settings || {});

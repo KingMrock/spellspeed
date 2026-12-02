@@ -4,6 +4,13 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.spellspeed.app">
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- KeepConnection: keeps the duel server connection while the app is in the background (user, 2026-11-23). -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <!-- The user's own Card Editor (offline deck editor, not shipped): the app looks for it to offer "Deck editor (offline)". -->
+    <queries>
+        <package android:name="com.mrock.cardeditor" />
+    </queries>
     <application
         android:label="Spellspeed"
         android:icon="@mipmap/ic_launcher"
@@ -43,5 +50,23 @@
                 <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
+        <!-- Export → Neuron (2026-12-01): Konami's Card Database in its own screen, opened only by the app's bridge
+             (DBETTERApp.openNeuron), never from outside. Its WebView has no JavaScript interface. Follows the phone's
+             rotation; not full screen, so the sign-in form moves above the keyboard. -->
+        <activity
+            android:name=".NeuronActivity"
+            android:exported="false"
+            android:screenOrientation="user"
+            android:theme="@android:style/Theme.Black.NoTitleBar"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|locale|layoutDirection"
+            android:windowSoftInputMode="adjustResize" />
+        <service
+            android:name=".KeepConnection"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Keeps an open online game session (WebSocket to the game server) while the user briefly switches apps" />
+        </service>
     </application>
 </manifest>

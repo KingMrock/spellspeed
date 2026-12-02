@@ -1,10 +1,19 @@
 /* Spellspeed, GPL-3.0-only. See NOTICE.txt.
  * Welcome page (user, 2026-11-12): opens in its own tab when Spellspeed is installed (background.js). It lists the main
- * features, all on to start: the duel features one by one with an icon, the deck builder and the replay features as one
- * recommended switch each. Then the look and how card actions open, then DuelingBook. Everything saves at once, like the
- * settings popup, and open DuelingBook tabs follow. */
+ * features, all on to start: the duel features one by one, the deck builder and the replay features as one switch each
+ * (icons on the group headings only). Then the look and how card actions open, then DuelingBook. Everything saves at
+ * once, like the settings popup, and open DuelingBook tabs follow. */
 (() => {
   'use strict';
+  // Loaded in <head> (player report 2026-11-26, dark flashes): before the first paint, the theme these pages showed last
+  // goes on <html>, and data-ssp-loading holds the page (hidden, no transitions: welcome.css) until the switches show
+  // the saved settings. Never longer than a second. The page itself is built once the body is there.
+  try { const theme = localStorage.getItem('spellspeedTheme'); if (theme) document.documentElement.dataset.dbetterTheme = theme; } catch {}
+  document.documentElement.setAttribute('data-ssp-loading', '');
+  setTimeout(() => document.documentElement.removeAttribute('data-ssp-loading'), 1000);
+  // Shown once styled in the final state; the flush keeps the switches from sliding to it.
+  const shown = () => { void document.body?.offsetWidth; document.documentElement.removeAttribute('data-ssp-loading'); };
+  const start = () => {
   const api = globalThis.browser || globalThis.chrome;
   const rules = globalThis.DBLiteRules;
   // Line icons (24 × 24, stroked in the text colour). Drawn here, so the page needs no image files.
@@ -36,11 +45,11 @@
       { id: 'sounds', keys: ['sounds'], icon: 'sound', label: 'Sounds', text: 'Card sounds with their own volume.' }
     ] },
     { id: 'deck', label: 'Deck builder', icon: 'deck', features: [
-      { id: 'deck', keys: ['adaptiveConstructor', 'previewLinks', 'namePeek'], icon: 'deck', recommended: true, label: 'Better deck builder',
+      { id: 'deck', keys: ['adaptiveConstructor', 'previewLinks', 'namePeek'], icon: 'deck', label: 'Better deck builder',
         text: 'A wider search, card text you can follow, and what gets each card out of the Deck.' }
     ] },
     { id: 'replay', label: 'Replays', icon: 'replay', features: [
-      { id: 'replays', keys: ['replay', 'replayRewind', 'replaySpeed', 'replayVideo'], icon: 'replay', recommended: true, label: 'Replay enhancements',
+      { id: 'replays', keys: ['replay', 'replayRewind', 'replaySpeed', 'replayVideo'], icon: 'replay', label: 'Replay enhancements',
         text: 'A timeline to any play, up to 16× speed, and saving as a video.' }
     ] }
   ]);
@@ -48,6 +57,37 @@
   const normal = value => ({ done: value?.done === true });
   // What's new, newest first: the entry for this version (or the latest before it) is shown.
   const news = Object.freeze([
+    ['0.9.5', ['Choose the DuelingBook or Spellspeed table for duels, spectating and instant replays. Both have a timeline preview, 8× playback and a jump to the end.',
+      'Drag cards from your hand or a pile, select card names in the full duel log, or open Customize for table, page and extension settings.',
+      'In the Deck Constructor, move the pointer over foil artwork to catch the light. Click highlighted artwork to make the subject rise.',
+      'Open Watcher in Solo or a duel to follow chains and lingering effects. Turn on Advice for response windows, reminders and the battle forecast.',
+      'Export a deck to Neuron. Solo starting hands and lighter effects on slower computers have also been updated.']],
+    ['0.9.4.6', ['Fix: Solo could deal one card and freeze until the page was reloaded.',
+      'Fix: the starting hand set in Solo settings is dealt again.']],
+    ['0.9.4.5', ['Easy on the eyes, a new Motion choice: Calm, the new Dusk look and steady card moves together.',
+      'Dusk: a soft dark grey look with off-white text, muted colours and no circuit pattern.',
+      'Steady card moves: cards start and stop softly, and only long trips take a little longer.',
+      'Spellspeed keeps working after a duel ends while you are still on the field, and the duel layout appears as soon as the duel starts.',
+      'Card lists stay where they opened, and their cards no longer shift while you move the mouse over them.',
+      'Genesys points: an option to count the announced Glorious Victors points.',
+      'Fixes: DuelingBook\'s KDE Decklist sheet is no longer covered and prints in black; in replays, ←/→ always move the timeline; after a dropped connection, DuelingBook\'s own reconnect starts at once.']],
+    ['0.9.4.4', ['Replay notes: pin a written note to any play on the replay timeline (N), and share them in the replay link.',
+      'Motion: Lively or Calm in the toolbar menu. Calm keeps DuelingBook\'s own card speed, no hover lifts and Mellow sounds.',
+      'Duel layout: Spellspeed\'s or DuelingBook\'s own (its profiles, phase buttons and life points), with every Spellspeed tool kept.',
+      'Duel effects: Spellspeed\'s soft ones, DuelingBook+ (DuelingBook\'s own, gentler) or DuelingBook\'s.',
+      'Middle click (mouse wheel): on a card to target it; on your Deck or Extra Deck for Draw, Shuffle, View, Show and the rest.',
+      'Card lists: a Card size slider in the list settings, and sharp cards at any View size. The Graveyard and banished lists open in the same place.',
+      'Describe search knows players\' words: kaiju, board breaker, spot removal, backrow removal, monster negate, summon negate, GY hate.']],
+    ['0.9.4.3', ['Card lists: an Actions menu at the top holds DuelingBook\'s own Deck and Extra Deck actions, such as showing your Extra Deck to your opponent; one button now switches between Fan, Grid and Classic.',
+      'The ＋ and Draw buttons beside your Deck no longer disappear during a duel; under an open card list, press Space to reach them.',
+      'Opening odds: Suggest picks better roles, counts your saved combo lines as proof of Starters, and says why under each card.']],
+    ['0.9.4.2', ['Two decks with the same name: Rename this copy gives the deck you have open its own name in one click.',
+      'Classic look: the Line view of combo lines in Solo (LINE beside Watchers, under the card text).',
+      'A Field Spell in your GY or banished can go straight to your Field Zone: activate or Set it by drag, right-click or DuelingBook\'s menu.',
+      'Rated duels: ratings show on the avatars without hovering, and the Elo badge that got in the way of Chat and Profile is gone.']],
+    ['0.9.4.1', ['Access, Starters and Ideas: middle-click (the mouse wheel) a card to take it out of the list; ↺ brings them back.',
+      'A warning when two of your decks share a name, since DuelingBook can mix them up; Solo now opens the deck you are editing.',
+      'Deck builder fixes: filter menus open right under their button, a right-click between two cards moves the nearest one, Undo waits while a deck saves, and a renamed deck keeps its quick chat, odds and siding patterns.']],
     ['0.9.4', ['Deck builder Guide: a checklist of the tools that ticks itself as you use them, with Show me for each one and a full tour.',
       'Side plans between games: play a saved siding pattern from DuelingBook\'s siding screen in one click.',
       'Combo lines in Solo: go back to any step, play the line again, save it per deck and share it as a code.',
@@ -64,7 +104,7 @@
   ]);
   globalThis.SpellspeedWelcome = { icons, groups, normal, news };
   const $ = id => document.getElementById(id);
-  if (!api?.storage || !rules || !$('features')) return;
+  if (!api?.storage || !rules || !$('features')) { shown(); return; }
 
   let config = rules.settings({}), state = normal({}), ready = false, queue = Promise.resolve();
   const status = text => { $('status').textContent = text; };
@@ -106,11 +146,10 @@
     for (const feature of group.features) {
       const row = element('label', 'feature'); row.htmlFor = 'feature-' + feature.id;
       const words = element('span', 'words'), name = element('strong', '', feature.label);
-      if (feature.recommended) name.append(element('em', 'tag', 'Recommended'));
       words.append(name, element('small', '', feature.text));
       const input = element('input'); input.type = 'checkbox'; input.id = 'feature-' + feature.id; input.dataset.settings = feature.keys.join(' '); input.disabled = true;
       input.addEventListener('change', () => commit(keep(Object.fromEntries(feature.keys.map(key => [key, input.checked])))));
-      row.append(icon(feature.icon), words, input); list.append(row); rows.push({ feature, input, row });
+      row.append(words, input); list.append(row); rows.push({ feature, input, row });
     }
     // How card actions open (playtest F2: players did not know DuelingBook's hover menu was off, nor where to bring it
     // back): the same setting as the toolbar panel's Right-click actions, a pick between the two, saying which is on.
@@ -122,7 +161,7 @@
         const node = element('button', '', label); node.type = 'button'; node.id = value ? 'menu-right' : 'menu-hover'; node.setAttribute('role', 'radio'); node.disabled = true;
         node.addEventListener('click', () => commit(keep({ contextMenu: value }))); pick.append(node); menuButtons.set(value, node);
       }
-      row.append(icon('pointer'), words, pick); list.append(row);
+      row.append(words, pick); list.append(row);
     }
     block.append(list);
     // The deck builder and replays sit side by side under the duel features.
@@ -137,7 +176,7 @@
     node.addEventListener('click', () => commit((current, saved) => ({ patch: rules.lookPatch(current, look), state: saved }))); $('looks').append(node); lookButtons.set(look, node);
   }
   $('themes').append(element('span', 'label', 'Theme'));
-  for (const name of ['night', 'abyss', 'ember']) {
+  for (const name of ['night', 'abyss', 'ember', 'dusk']) {
     const node = element('button', 'theme'); node.type = 'button'; node.dataset.theme = name; node.disabled = true;
     const sample = element('span', 'theme-swatch'); sample.dataset.dbetterTheme = name; sample.setAttribute('aria-hidden', 'true');
     node.append(sample, document.createTextNode(name[0].toUpperCase() + name.slice(1)));
@@ -159,6 +198,7 @@
 
   function render() {
     document.documentElement.dataset.dbetterTheme = config.theme;
+    try { localStorage.setItem('spellspeedTheme', config.theme); } catch {}
     for (const { feature, input, row } of rows) {
       const off = !!feature.parent && !config[feature.parent];
       // Shown off while its parent is off, since it does nothing then; its own setting is kept.
@@ -186,8 +226,8 @@
   (async () => {
     try {
       const stored = await api.storage.local.get(['settings', 'welcome']);
-      config = rules.settings(stored.settings); state = normal(stored.welcome); ready = true; render();
-      status('Changes save as you go.');
+      config = rules.settings(stored.settings); state = normal(stored.welcome); ready = true; render(); shown();
+      status('');
       if (location.hash === '#new') $('new').scrollIntoView?.();
       api.storage.onChanged?.addListener((changes, area) => {
         if (area !== 'local') return;
@@ -195,6 +235,8 @@
         if (changes.welcome) state = normal(changes.welcome.newValue);
         if (changes.settings || changes.welcome) render();
       });
-    } catch { status('Could not load the settings. Reload this page.'); }
+    } catch { status('Could not load the settings. Reload this page.'); shown(); }
   })();
+  };
+  if (document.body) start(); else document.addEventListener('DOMContentLoaded', start, { once: true });
 })();

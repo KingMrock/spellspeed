@@ -30,7 +30,12 @@
   // Phones and the app (user, 2026-10-29): fingers tap, double-tap and hold; nothing is pointed at or clicked.
   const tap = () => phone() || app();
   const builderSearch = () => first('#deck_constructor .dblite-builder-search');
+  // Customize, the Watcher's drawer or a menu of Spellspeed's duel view is open.
+  const covered = () => [...document.querySelectorAll('.dblite-own .dblite-look-editor,.dblite-own>.od-w,body>.od-menu,body>.dblite-own-sheet')].some(visible);
+  // With Spellspeed's duel view, its own hand card: DuelingBook's is hidden under it, lower, and the tip came over the hand (2026-11-26).
   const handCard = () => {
+    const own = html.classList.contains('dblite-own-on') && [...document.querySelectorAll('.dblite-own .od-hand .od-card')].find(visible);
+    if (own) return own;
     const card = window.player1?.hand_arr?.find?.(card => visible(card?.[0]))?.[0];
     return card || first('#duel #field');
   };
@@ -88,8 +93,8 @@
     return node;
   }
   function tell(message) { window.postMessage({ type: 'DBLITE_TOUR', ...message }, location.origin); }
-  function markSeen(id) { if (seen.has(id)) return; seen.add(id); tell({ seen: id }); if (id === 'constructor') markSeen('guide'); }
-  function skipAll() { off = true; tell({ off: true }); close(); }
+  function markSeen(id) { if (seen.has(id)) return; seen.add(id); tell({ seen: id }); if (id === 'constructor') markSeen('guide'); watch(); }
+  function skipAll() { off = true; tell({ off: true }); close(); watch(); }
 
   function close() {
     if (!open) return;
@@ -162,20 +167,24 @@
     root.append(arrow, title, text, row);
     root.addEventListener('mousedown', event => event.stopPropagation());
     // Escape also reaches the page, so the same key closes the tip and, say, the card fan under it.
-    const keys = event => { if (event.key === 'Escape' && open?.root === root) { markSeen(tip.id); close(); } };
+    const keys = event => { if (event.key === 'Escape' && open?.root === root && root.style.visibility !== 'hidden') { markSeen(tip.id); close(); } };
     document.addEventListener('keydown', keys, true);
     document.body.append(ring, root);
+    let geometry = '';
     const place = () => {
       // Nothing of the tour changes while a replay play is recorded: the rewind tape watches the whole page.
-      if (window.DBETTERRebuilding) return;
+      if (document.hidden || window.DBETTERRebuilding) return;
       const step = steps[index], target = step.target?.();
       const margin = 8, gap = 12, width = root.offsetWidth, height = root.offsetHeight;
-      if (!target) {
+      const box = target?.getBoundingClientRect();
+      const nextGeometry = `${innerWidth}|${innerHeight}|${width}|${height}|${box ? [box.left, box.top, box.width, box.height] : ''}`;
+      if (nextGeometry === geometry) return;
+      geometry = nextGeometry;
+      if (!box) {
         ring.hidden = true; arrow.hidden = true;
         root.style.left = Math.max(margin, (innerWidth - width) / 2) + 'px'; root.style.top = Math.max(margin, (innerHeight - height) / 2) + 'px';
         return;
       }
-      const box = target.getBoundingClientRect();
       ring.hidden = false;
       Object.assign(ring.style, { left: box.left - 4 + 'px', top: box.top - 4 + 'px', width: box.width + 8 + 'px', height: box.height + 8 + 'px' });
       // Above the target when it fits, else below, else beside it; always inside the window.
@@ -201,17 +210,21 @@
       next.textContent = index + 1 < steps.length ? 'Next' : 'Got it';
       place();
     };
-    addEventListener('resize', place); addEventListener('scroll', place, true);
-    open = { id: tip.id, root, ring, place, still: tip.still || tip.when, cleanup: () => { removeEventListener('resize', place); removeEventListener('scroll', place, true); document.removeEventListener('keydown', keys, true); } };
+    open = { id: tip.id, root, ring, place, still: tip.still || tip.when, cleanup: () => document.removeEventListener('keydown', keys, true) };
     render();
   }
 
-  function check() {
+  function check(eventDriven = false) {
     if (off || document.hidden || window.DBETTERRebuilding || !document.body) return;
     if (document.querySelector('.dbetter-guide-coach,.dbetter-guide-strip')) { close(); return; }
     if (open) {
       // A tip whose part was closed (the fan, the constructor, the duel) counts as seen.
-      if (open.still && !open.still()) { markSeen(open.id); close(); } else open.place?.();
+      if (open.still && !open.still()) { markSeen(open.id); close(); return; }
+      // Under a drawer or a menu of the duel view the tip steps aside, and comes back where it was once it closes (2026-11-26: it stood
+      // over Customize).
+      const aside = covered();
+      for (const node of [open.root, open.ring]) if (node && node.style.visibility !== (aside ? 'hidden' : '')) node.style.visibility = aside ? 'hidden' : '';
+      if (!aside) open.place?.();
       return;
     }
     if (!seen.has('welcome') || (tap() && !seen.has('guide'))) {
@@ -234,10 +247,38 @@
     if (tip.settle) {
       const place = tip.settle();
       if (waiting?.id !== tip.id || waiting.place !== place) { waiting = { id: tip.id, place, still: 0 }; return; }
-      if (++waiting.still < 2) return;
+      if (eventDriven || ++waiting.still < 2) return;
     }
+    if (covered()) return;
     waiting = null; show(tip);
   }
+
+  const pendingTips = () => !off && (!seen.has('welcome') || !seen.has('guide') || tips.some(tip => !seen.has(tip.id)));
+  function watch() {
+    if (pendingTips() && !document.hidden) { if (timer === null) timer = setInterval(check, 1000); }
+    else if (timer !== null) { clearInterval(timer); timer = null; }
+  }
+  let checkFrame = null, needsCheck = false;
+  function schedule(checkState) {
+    if (!window.document || off || document.hidden || window.DBETTERRebuilding || !open && !pendingTips()) return;
+    needsCheck ||= checkState;
+    if (checkFrame !== null) return;
+    checkFrame = requestAnimationFrame(() => {
+      checkFrame = null;
+      const state = needsCheck; needsCheck = false;
+      if (state) check(true); else if (open?.root.style.visibility !== 'hidden') open?.place?.();
+    });
+  }
+  addEventListener('resize', () => { if (open || waiting) schedule(true); });
+  addEventListener('scroll', () => { if (open?.place) schedule(false); }, true);
+  for (const type of ['click', 'change']) document.addEventListener(type, () => schedule(true), true);
+  document.addEventListener('visibilitychange', () => { watch(); if (!document.hidden) schedule(true); });
+  const screen = () => `${phone()}|${html.classList.contains('dblite-in-constructor')}|${window.currentLabel || ''}`;
+  let lastScreen = screen();
+  new MutationObserver(() => {
+    const next = screen();
+    if (next !== lastScreen) { lastScreen = next; schedule(true); }
+  }).observe(html, { attributes: true, attributeFilter: ['class'] });
 
   window.addEventListener('message', event => {
     if (event.source !== window || event.origin !== location.origin || event.data?.type !== 'DBLITE_SETTINGS') return;
@@ -248,6 +289,7 @@
     off = next.tourOff; config = next;
     if (off) close();
     else if (open?.id === 'welcome') open.root.querySelectorAll('[data-look]').forEach(node => node.setAttribute('aria-pressed', String(node.dataset.look === config.look)));
+    watch(); schedule(true);
   });
 
   const style = element('style'); style.id = 'dbetter-tour-style';
@@ -292,6 +334,6 @@
   (document.head || html).append(style);
 
   window.DBETTERTour = { check, close, tips: () => tips.map(tip => tip.id), get open() { return open?.id || null; } };
-  timer = setInterval(check, 700);
+  watch();
   check();
 })();

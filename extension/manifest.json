@@ -2,11 +2,15 @@
   "manifest_version": 3,
   "name": "Spellspeed for DuelingBook",
   "short_name": "Spellspeed",
-  "version": "0.9.4",
-  "version_name": "0.9.4-beta",
+  "version": "0.9.5",
+  "version_name": "0.9.5-beta",
   "description": "Faster, cleaner DuelingBook: drag-and-drop plays, card fans, shortcut keys, replay rewind, themes and a smarter deck builder.",
   "permissions": [
-    "storage"
+    "storage",
+    "scripting"
+  ],
+  "optional_host_permissions": [
+    "https://www.db.yugioh-card.com/*"
   ],
   "icons": {
     "16": "icon16.png",
@@ -50,6 +54,7 @@
       ],
       "js": [
         "rules.js",
+        "preferences.js",
         "loader.js"
       ],
       "run_at": "document_idle"
@@ -60,17 +65,49 @@
       "resources": [
         "rules.js",
         "line.js",
+        "effects.js",
+        "effect-infer.js",
+        "effect-cause.js",
+        "effect-text.js",
+        "declare-effects.js",
+        "notes.js",
+        "notes-ui.js",
         "workbench.js",
         "constructor.js",
+        "starters-worker.js",
         "sounds.js",
         "content.js",
         "touch.js",
         "recorder.js",
         "tour.js",
         "guide.js",
+        "look-choice.js",
+        "screen-settings.js",
+        "intro-*.mp4",
+        "looks.js",
+        "soundlab.js",
+        "appearance.js",
+        "db-mirror.js",
+        "db-layout.js",
+        "cast.js",
+        "rarity.js",
+        "space.js",
+        "forecast.js",
+        "reminders.js",
+        "watch.js",
+        "chat-bubbles.js",
+        "own-duel.js",
+        "app.js",
+        "replay-model.js",
+        "showcase-duel.js",
+        "showcase.js",
+        "od-*.webp",
+        "cut-*.bin",
+        "konami-ids.json",
         "rewind.js",
         "rewind-ui.js",
-        "sfx-*.wav"
+        "sfx-*.wav",
+        "snd-*.wav"
       ],
       "matches": [
         "https://duelingbook.com/*",

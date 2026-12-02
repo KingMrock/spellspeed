@@ -565,6 +565,196 @@ html[data-dbetter-theme="abyss"], .theme-swatch[data-dbetter-theme="abyss"] {
   --ssp-native-d6dce0: var(--ssp-text);
   --ssp-native-9ca9b5: var(--ssp-text);
 }
+/* Dusk (user, 2026-11-23, eye comfort): after Fuwalab's dark theme and the visual-comfort literature: dark grey, not black;
+   off-white text below the extreme contrast; outlines at about 1.5:1; desaturated player colours; no circuit or grid pattern. */
+html[data-dbetter-theme="dusk"], .theme-swatch[data-dbetter-theme="dusk"] {
+  /* Dark text boxes (used with the Classic theme). */
+  --ssp-box: #23242d;
+  --ssp-box-text: #d6d8e0;
+  --ssp-box-line: #3d404e;
+  --ssp-box-caret: #b8bccb;
+  --ssp-box-placeholder: #8f92a3;
+  --ssp-box-selected: #33364a;
+  --ssp-box-selected-text: #e3e5ec;
+  --ssp-scenery: #1b1c23;
+  --ssp-section-main: #262833;
+  --ssp-section-side: #242a30;
+  --ssp-section-extra: #2b2729;
+  color-scheme: dark;
+  --ssp-ground: #1b1c23;
+  --ssp-panel: #22232c;
+  --ssp-panel-2: #282a34;
+  --ssp-line: #3d404e;
+  --ssp-text: #d6d8e0;
+  --ssp-muted: #9a9cab;
+  --ssp-accent: #8ea8c8;
+  --ssp-on-accent: #14151b;
+  --ssp-you: #c9959a;
+  --ssp-opponent: #8ea8c8;
+  --ssp-section-main-line: #56627a;
+  --ssp-section-extra-line: #6e5a5e;
+  --ssp-input: #1f2028;
+  --ssp-field: var(--ssp-input);
+  --ssp-native-242c2e: var(--ssp-panel);
+  --ssp-native-e8f0ed: var(--ssp-text);
+  --ssp-native-59716b: var(--ssp-line);
+  --ssp-native-78998f: var(--ssp-line);
+  --ssp-native-294c44: var(--ssp-panel);
+  --ssp-native-35444d: var(--ssp-panel);
+  --ssp-native-eef9f4: var(--ssp-text);
+  --ssp-native-71998b: var(--ssp-line);
+  --ssp-native-c3d7cf: var(--ssp-text);
+  --ssp-native-293436: var(--ssp-panel-2);
+  --ssp-native-405650: var(--ssp-line);
+  --ssp-native-263032: var(--ssp-panel-2);
+  --ssp-native-374d47: var(--ssp-panel-2);
+  --ssp-native-3b5b50: var(--ssp-input);
+  --ssp-native-8bb7a6: var(--ssp-line);
+  --ssp-native-9ed1ff: #9ed1ff;
+  --ssp-native-a5e2b4: #a5e2b4;
+  --ssp-native-cbd3dc: #cbd3dc;
+  --ssp-native-f0d38e: #f0d38e;
+  --ssp-native-d5bbf3: #d5bbf3;
+  --ssp-native-3e534c: var(--ssp-panel);
+  --ssp-native-91b5a7: var(--ssp-panel);
+  --ssp-native-2b3234: var(--ssp-input);
+  --ssp-native-e6eeea: var(--ssp-text);
+  --ssp-native-667973: var(--ssp-line);
+  --ssp-native-c4dbd0: var(--ssp-accent);
+  --ssp-native-819d90: var(--ssp-line);
+  --ssp-native-afbeb7: var(--ssp-text);
+  --ssp-native-40564e: var(--ssp-input);
+  --ssp-native-95b9a7: var(--ssp-line);
+  --ssp-native-f0f6f3: var(--ssp-text);
+  --ssp-native-98bfae: var(--ssp-accent);
+  --ssp-native-70857c: var(--ssp-panel);
+  --ssp-native-303638: var(--ssp-panel);
+  --ssp-native-36433e: var(--ssp-input);
+  --ssp-native-6d8478: var(--ssp-line);
+  --ssp-native-4a6458: var(--ssp-input);
+  --ssp-native-aac6b7: var(--ssp-line);
+  --ssp-native-547d9e: var(--ssp-panel-2);
+  --ssp-native-86bac6: var(--ssp-panel-2);
+  --ssp-native-9acdd6: var(--ssp-text);
+  --ssp-native-57926f: var(--ssp-panel);
+  --ssp-native-99b68a: var(--ssp-panel);
+  --ssp-native-b6d3a5: var(--ssp-text);
+  --ssp-native-b87d65: var(--ssp-panel);
+  --ssp-native-ba7793: var(--ssp-panel);
+  --ssp-native-dfa990: var(--ssp-text);
+  --ssp-native-8b7fae: var(--ssp-panel);
+  --ssp-native-b18abd: var(--ssp-panel);
+  --ssp-native-c2abd6: var(--ssp-text);
+  --ssp-native-8bb7cd: #8bb7cd;
+  --ssp-native-29383e: #29383e;
+  --ssp-native-98bba3: #98bba3;
+  --ssp-native-2c3d35: #2c3d35;
+  --ssp-native-cba08e: #cba08e;
+  --ssp-native-40362f: #40362f;
+  --ssp-native-b7a3ca: #b7a3ca;
+  --ssp-native-383142: #383142;
+  --ssp-native-c9bd88: #c9bd88;
+  --ssp-native-3d3a2c: #3d3a2c;
+  --ssp-native-a9b991: #a9b991;
+  --ssp-native-343e30: #343e30;
+  --ssp-native-cba587: #cba587;
+  --ssp-native-40362e: #40362e;
+  --ssp-native-b5bec3: #b5bec3;
+  --ssp-native-34393c: #34393c;
+  --ssp-native-c39cab: #c39cab;
+  --ssp-native-403039: #403039;
+  --ssp-native-25312d: var(--ssp-panel);
+  --ssp-native-e3ebe6: var(--ssp-text);
+  --ssp-native-abc1b5: var(--ssp-panel-2);
+  --ssp-native-151c22: var(--ssp-ground);
+  --ssp-native-dce5e8: var(--ssp-text);
+  --ssp-native-6b878b: var(--ssp-line);
+  --ssp-native-202c32: var(--ssp-line);
+  --ssp-native-282835: #282835;
+  --ssp-native-565168: #565168;
+  --ssp-native-23343e: #23343e;
+  --ssp-native-496477: #496477;
+  --ssp-native-373029: #373029;
+  --ssp-native-77634d: #77634d;
+  --ssp-native-c4b9df: #c4b9df;
+  --ssp-native-a9cce2: #a9cce2;
+  --ssp-native-e0c09b: #e0c09b;
+  --ssp-native-48525f: var(--ssp-line);
+  --ssp-native-20272e: var(--ssp-line);
+  --ssp-native-303742: var(--ssp-panel);
+  --ssp-native-4c5361: var(--ssp-line);
+  --ssp-native-6b7881: var(--ssp-line);
+  --ssp-native-253337: var(--ssp-panel);
+  --ssp-native-4e6869: var(--ssp-line);
+  --ssp-native-cedcdd: var(--ssp-text);
+  --ssp-native-a8cebf: var(--ssp-text);
+  --ssp-native-343e48: var(--ssp-panel);
+  --ssp-native-626d79: var(--ssp-line);
+  --ssp-native-e1e7ed: var(--ssp-text);
+  --ssp-native-40372d: #40372d;
+  --ssp-native-ddbe93: #ddbe93;
+  --ssp-native-7b6851: #7b6851;
+  --ssp-native-293d35: #293d35;
+  --ssp-native-a1d3b8: #a1d3b8;
+  --ssp-native-557b68: #557b68;
+  --ssp-native-3e3040: #3e3040;
+  --ssp-native-d7afd8: #d7afd8;
+  --ssp-native-785d7b: #785d7b;
+  --ssp-native-2e3c43: var(--ssp-input);
+  --ssp-native-596d74: var(--ssp-line);
+  --ssp-native-e2ebed: var(--ssp-text);
+  --ssp-native-3b5057: var(--ssp-input);
+  --ssp-native-91b8ad: var(--ssp-line);
+  --ssp-native-31524a: var(--ssp-panel-2);
+  --ssp-native-739b87: var(--ssp-line);
+  --ssp-native-242f36: var(--ssp-panel);
+  --ssp-native-4b646d: var(--ssp-line);
+  --ssp-native-7da99e: var(--ssp-line);
+  --ssp-native-2a3941: var(--ssp-panel);
+  --ssp-native-222d34: var(--ssp-panel);
+  --ssp-native-e0ebee: var(--ssp-text);
+  --ssp-native-324b50: var(--ssp-panel-2);
+  --ssp-native-9fc8b9: var(--ssp-line);
+  --ssp-native-29413e: var(--ssp-panel);
+  --ssp-native-b9d4d1: var(--ssp-text);
+  --ssp-native-a5c9df: var(--ssp-text);
+  --ssp-native-653b46: var(--ssp-panel);
+  --ssp-native-442d37: var(--ssp-panel);
+  --ssp-native-a36a78: var(--ssp-line);
+  --ssp-native-e8a0ab: var(--ssp-line);
+  --ssp-native-774653: var(--ssp-panel-2);
+  --ssp-native-f0b1bb: var(--ssp-line);
+  --ssp-native-ffe0e5: var(--ssp-text);
+  --ssp-native-26343e: var(--ssp-panel);
+  --ssp-native-edf2f5: var(--ssp-text);
+  --ssp-native-789caa: var(--ssp-line);
+  --ssp-native-647b86: var(--ssp-line);
+  --ssp-native-303c48: var(--ssp-panel);
+  --ssp-native-202e38: var(--ssp-panel);
+  --ssp-native-536c79: var(--ssp-line);
+  --ssp-native-425864: var(--ssp-line);
+  --ssp-native-c7e8de: var(--ssp-text);
+  --ssp-native-b1c2cd: var(--ssp-text);
+  --ssp-native-c0d8e4: var(--ssp-text);
+  --ssp-native-9cdcf5: var(--ssp-text);
+  --ssp-native-ffb6bf: var(--ssp-text);
+  --ssp-native-303d43: var(--ssp-panel-2);
+  --ssp-native-27333a: var(--ssp-panel-2);
+  --ssp-native-52636c: var(--ssp-line);
+  --ssp-native-81949d: var(--ssp-line);
+  --ssp-native-ecebe3: var(--ssp-text);
+  --ssp-native-b4c0c5: var(--ssp-muted);
+  --ssp-native-b8c4ca: var(--ssp-text);
+  --ssp-native-9bc3b5: var(--ssp-panel-2);
+  --ssp-native-9cceb2: var(--ssp-text);
+  --ssp-native-e1a7c8: var(--ssp-text);
+  --ssp-native-c3b0e4: var(--ssp-text);
+  --ssp-native-87cddc: var(--ssp-text);
+  --ssp-native-c7d69a: var(--ssp-text);
+  --ssp-native-dfb184: var(--ssp-text);
+  --ssp-native-d6dce0: var(--ssp-text);
+  --ssp-native-9ca9b5: var(--ssp-text);
+}
 html[data-dbetter-theme="ember"], .theme-swatch[data-dbetter-theme="ember"] {
   /* Dark text boxes (used with the Classic theme). */
   --ssp-box: #262c2e;
@@ -1123,7 +1313,9 @@ html.dblite-constructor-layout #deck_constructor:not(.dblite-constructor-native)
 #deck_constructor .dblite-builder-pager>output{flex:1;text-align:center;cursor:ns-resize;user-select:none;line-height:10px}
 #deck_constructor .dblite-builder-pager>label{font-size:0;width:53px;flex-shrink:0}
 #deck_constructor .dblite-builder-pager select{font-size:9px;padding:0}
-#deck_constructor .dblite-builder-points{padding:4px 0}
+#deck_constructor .dblite-builder-points{padding:4px 0;display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center}
+#deck_constructor .dblite-builder-points>label{display:flex;align-items:center;min-width:max-content}
+#deck_constructor .dblite-builder-points>.dblite-range{flex:1 0 100%}
 #deck_constructor .dblite-builder-points>.dblite-range{margin-top:4px}
 #deck_constructor .dblite-native-return{position:absolute!important;left:800px;top:585px;z-index:6;font:11px Arial,sans-serif}
 #deck_constructor.dblite-constructor :is(#banlists,#banlists+.combobox_background,#banlists+.combobox_background+.combobox){top:618px!important;width:144px!important;height:16px!important;min-height:0!important;line-height:16px!important;box-sizing:border-box;padding-top:0!important;padding-bottom:0!important}
@@ -1161,6 +1353,20 @@ html.dbetter-night #deck_constructor .dblite-solo-launch{color:var(--ssp-text)}
 #deck_constructor .dblite-solo-launch button:disabled{opacity:.55;cursor:wait}
 #deck_constructor .dblite-solo-launch output{position:absolute;left:0;bottom:25px;width:200px;padding:5px;background:var(--ssp-panel);color:var(--ssp-text);border:1px solid var(--ssp-line);border-radius:4px;pointer-events:none}
 #deck_constructor .dblite-solo-launch output:empty{display:none}
+#deck_constructor .dblite-deck-name-warning{position:absolute;z-index:3;display:flex;align-items:flex-start;gap:5px;box-sizing:border-box;padding:5px 4px 5px 6px;background:var(--ssp-panel);color:var(--ssp-text);border:1px solid var(--ssp-opponent);border-left-width:3px;border-radius:4px;font:10px/1.3 system-ui;text-align:left}
+#deck_constructor .dblite-deck-name-warning[hidden]{display:none}
+#deck_constructor .dblite-deck-name-warning>*{position:static!important;left:auto;top:auto}
+/* Classes, not :has(): with :has() on the constructor every change in it (a card drawn) had the browser look through all of it. */
+html #deck_constructor.dblite-has-name-warning #preview_txt,html #deck_constructor.dblite-overview-sized.dblite-has-name-warning #preview_txt{max-height:var(--dblite-name-warning-text-height,125px)!important}
+#deck_constructor .dblite-deck-name-warning .dblite-deck-name-icon{color:var(--ssp-opponent);font-size:12px;line-height:13px}
+#deck_constructor .dblite-deck-name-warning span:not(.dblite-deck-name-icon){flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
+#deck_constructor .dblite-deck-name-warning.is-open span:not(.dblite-deck-name-icon){white-space:normal}
+#deck_constructor .dblite-deck-name-warning button{position:static;flex:none;width:16px;height:16px;padding:0;border:0;background:none;color:var(--ssp-muted);font:14px/16px system-ui;cursor:pointer}
+#deck_constructor .dblite-deck-name-warning button:hover{color:var(--ssp-text)}
+#deck_constructor .dblite-deck-name-warning{flex-wrap:wrap;row-gap:4px}
+#deck_constructor .dblite-deck-name-warning button.dblite-deck-name-rename{flex:1 0 100%;width:auto;height:20px;margin:0;padding:0 6px;border:1px solid var(--ssp-opponent);border-radius:4px;background:var(--ssp-panel-2);color:var(--ssp-text);font:600 11px/18px system-ui;text-align:center}
+#deck_constructor .dblite-deck-name-warning button.dblite-deck-name-rename:is(:hover,:focus-visible){background:color-mix(in srgb,var(--ssp-opponent) 22%,var(--ssp-panel-2))}
+#deck_constructor .dblite-deck-name-warning button.dblite-deck-name-rename[hidden]{display:none}
 .dblite-solo-settings{position:fixed;z-index:2147483645;width:280px;box-sizing:border-box;padding:15px;border:1px solid var(--ssp-line);border-radius:10px;background:var(--ssp-panel);color:var(--ssp-text);font:13px/1.4 system-ui;box-shadow:0 12px 40px #0008}
 .dblite-solo-settings *{position:static;box-sizing:border-box}
 .dblite-solo-settings header{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
@@ -1194,7 +1400,15 @@ html.dbetter-night #deck_constructor .dblite-builder-search>.dblite-search-resiz
 #deck_constructor .dblite-builder-search .dblite-fetch-label{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
 /* The Summon Lab row carries the materials and the count per frame: two lines rather than an ellipsis. */
 #deck_constructor .dblite-builder-search .dblite-lab-filter .dblite-fetch-label{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-height:1.25}
+#deck_constructor .dblite-starter-steps:not([hidden]){display:inline-flex;align-items:center;flex:none;gap:1px;font-size:10px;white-space:pre}
+#deck_constructor .dblite-builder-search .dblite-starter-steps button{min-width:12px;width:auto;padding:0 2px;font-size:10px;border-radius:4px}
+#deck_constructor .dblite-starter-steps button[aria-pressed=true]{background:var(--ssp-accent);font-weight:bold}
+#deck_constructor [data-dblite-result][data-starter-depth]::after{content:attr(data-starter-depth);position:absolute;bottom:3%;left:4%;padding:8px 24px;border-radius:25px;background:#172329ed;color:white;font:bold var(--dblite-step-font,108px)/1.12 system-ui;pointer-events:none}
+.dblite-step-tag{border-radius:4px;background:var(--ssp-panel-2);padding:0 3px;white-space:nowrap}
+#deck_constructor .dblite-starter-timeout{display:block;position:absolute;text-align:center;pointer-events:none;font-size:9px;font-weight:normal;opacity:.75;white-space:normal}
 #deck_constructor .dblite-builder-search .dblite-fetch-clear{width:19px;flex:none;padding:0}
+#deck_constructor .dblite-builder-search .dblite-fetch-removed{flex:none;width:auto;padding:0 5px;font-weight:600;white-space:nowrap}
+#deck_constructor .dblite-builder-search .dblite-fetch-removed[hidden]{display:none}
 html.dbetter-night #deck_constructor .dblite-builder-search :is(.dblite-fetch-filter,.dblite-lab-filter){background:var(--ssp-panel-2);border-color:var(--ssp-line)}
 #deck_constructor .dblite-builder-search .dblite-fetch-name{cursor:help;text-decoration:underline dotted;text-underline-offset:2px}
 /* Filter options cycle ✓ include, ✕ exclude, off. */
@@ -1273,14 +1487,14 @@ html .dblite-solo-settings.dblite-odds.dblite-odds-docked{max-width:none;max-hei
 .deck_cards .dblite-odds-badge{position:absolute;left:2px;top:2px;transform-origin:0 0;z-index:3;padding:0 3px;border-radius:3px;background:var(--ssp-accent);color:var(--ssp-on-accent);font:700 10px/14px system-ui;letter-spacing:.5px;pointer-events:none;box-shadow:0 1px 3px #0009}
 .dblite-odds-builder{margin:6px 0}.dblite-odds-builder summary{cursor:pointer;font-size:12px;color:var(--ssp-muted)}
 .dblite-odds-builder[open] summary{margin-bottom:4px}
-.dblite-odds-needs{grid-column:6/-1;font-size:11px;font-style:normal;color:var(--ssp-muted);margin:-2px 0 2px}
+.dblite-odds-needs,.dblite-odds-why{grid-column:6/-1;font-size:11px;font-style:normal;color:var(--ssp-muted);margin:-2px 0 2px}
 .dblite-odds-picker{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:3px;padding:5px;margin:2px 0 4px;border:1px solid var(--ssp-line);border-radius:4px}
 .dblite-odds-picker small{flex-basis:100%;text-align:left;font-size:11px;color:var(--ssp-muted)}
 .dblite-odds .dblite-odds-row .dblite-odds-picker button{height:auto;padding:2px 6px;font-size:11px;font-weight:400;opacity:.75}
 .dblite-odds .dblite-odds-row .dblite-odds-picker button[aria-pressed="true"]{opacity:1}
 .dblite-odds .dblite-odds-row .dblite-odds-picker .dblite-odds-group{font-weight:700}
 .dblite-odds .dblite-odds-row .dblite-odds-pair{font-size:10px;filter:grayscale(1)}.dblite-odds .dblite-odds-row .dblite-odds-pair[aria-pressed="true"]{filter:none}
-.dblite-odds :is(.dblite-odds-picker,.dblite-odds-needs)[hidden]{display:none}
+.dblite-odds :is(.dblite-odds-picker,.dblite-odds-needs,.dblite-odds-why)[hidden]{display:none}
 
 .dblite-odds header{margin-bottom:8px}
 .dblite-odds p{margin:4px 0;font-size:12px}
@@ -1450,8 +1664,8 @@ html[data-dbetter-theme] .dblite-odds .dblite-siding-roles button:not([aria-pres
 .dblite-siding-badge.dblite-siding-mark-in{background:var(--ssp-accent);color:var(--ssp-on-accent)}
 .dblite-siding-badge.dblite-siding-mark-out{background:var(--ssp-you);color:#fff}
 
-html:where(:not(.dblite-dbuddy-theme)):is([data-dbetter-theme="abyss"],[data-dbetter-theme="ember"]),
-html:where(:not(.dblite-dbuddy-theme)):is([data-dbetter-theme="abyss"],[data-dbetter-theme="ember"]) body {background-color:var(--ssp-ground)}
+html:where(:not(.dblite-dbuddy-theme)):is([data-dbetter-theme="abyss"],[data-dbetter-theme="ember"],[data-dbetter-theme="dusk"]),
+html:where(:not(.dblite-dbuddy-theme)):is([data-dbetter-theme="abyss"],[data-dbetter-theme="ember"],[data-dbetter-theme="dusk"]) body {background-color:var(--ssp-ground)}
 #deck_constructor .dblite-builder-actions>button:first-child,
 #deck_constructor .dblite-builder-search .dblite-lab-find,
 .dblite-odds-row button[aria-pressed="true"],
@@ -1468,37 +1682,49 @@ html[data-dbetter-theme-pending]{opacity:0!important}
 html:where(:not(.dblite-dbuddy-theme))[data-dbetter-theme="night"] #circuit_board { filter:saturate(.65) brightness(.8); }
 html:where(:not(.dblite-dbuddy-theme))[data-dbetter-theme="night"] #greenlines { opacity:.35; }
 html[data-dbetter-theme="abyss"] { --ssp-scenery:radial-gradient(ellipse at 52% 48%, #0e2142, #050a14); --ssp-section-main:#233b62; --ssp-section-side:#164858; --ssp-section-extra:#453454; }
+html[data-dbetter-theme="dusk"] { --ssp-scenery:#1b1c23; }
+/* Dusk: DuelingBook's zone and pile outlines are external SVG <img>s; a filter fades and desaturates them (no saturated
+   red next to blue, fewer strong edges). Turn and selection marks keep a thin line and lose their glow. */
+html:where(:not(.dblite-dbuddy-theme))[data-dbetter-theme="dusk"] :is([id^="field_zones"],[id^="field_decks"]) { filter:saturate(.35) brightness(.9);opacity:.5; }
+html:where(:not(.dblite-dbuddy-theme))[data-dbetter-theme="dusk"] #duel.dblite-duel-layout .phase.active { box-shadow:0 0 0 2px var(--dblite-turn,var(--ssp-accent))!important; }
+html:where(:not(.dblite-dbuddy-theme))[data-dbetter-theme="dusk"] .life_border { box-shadow:inset 0 0 0 1px var(--ssp-you)!important; }
+html:where(:not(.dblite-dbuddy-theme))[data-dbetter-theme="dusk"] #lifepoints2 .life_border { box-shadow:inset 0 0 0 1px var(--ssp-opponent)!important; }
+html:where(:not(.dblite-dbuddy-theme))[data-dbetter-theme="dusk"] #select_zones>div { box-shadow:none!important; }
+/* Dusk: pile counts in the soft text colour instead of white; life point bars desaturated. */
+html:where(:not(.dblite-dbuddy-theme))[data-dbetter-theme="dusk"] #duel :is(#cid1_txt,#cid2_txt,#cie1_txt,#cie2_txt,#cig1_txt,#cig2_txt,#cib1_txt,#cib2_txt) { color:var(--ssp-text)!important; }
+html:where(:not(.dblite-dbuddy-theme))[data-dbetter-theme="dusk"] :is(#lifepoints1,#lifepoints2) .life_bar { filter:saturate(.4) brightness(.9); }
 html[data-dbetter-theme="ember"] { --ssp-scenery:radial-gradient(ellipse at 50% 100%, #3a1f0e, #130f0c); --ssp-section-main:#503621; --ssp-section-side:#263e58; --ssp-section-extra:#4d2924; }
-html:where(:not(.dblite-dbuddy-theme)):is([data-dbetter-theme="abyss"],[data-dbetter-theme="ember"]) body,
-html:where(:not(.dblite-dbuddy-theme)):is([data-dbetter-theme="abyss"],[data-dbetter-theme="ember"]) #content { background:var(--ssp-scenery) fixed!important; }
-html:where(:not(.dblite-dbuddy-theme)):is([data-dbetter-theme="abyss"],[data-dbetter-theme="ember"]) :is(#circuit_board,#circuit_cover,#greenlines) { display:none!important; }
-html:where(:not(.dblite-dbuddy-theme)):is([data-dbetter-theme="abyss"],[data-dbetter-theme="ember"]) :is(#deck_constructor,#main_menu) { background:transparent; }
-html:where(:not(.dblite-dbuddy-theme)):is([data-dbetter-theme="abyss"],[data-dbetter-theme="ember"]) :is(.chat_background,.chat_top_bg,#duel>.cout_txt,#duel_log .log,#duel_log .log_tools,#card_menu,#view>.background_inner) { background:linear-gradient(135deg,var(--ssp-panel-2),var(--ssp-panel))!important;color:var(--ssp-text)!important;border-color:var(--ssp-line)!important; }
-html:where(:not(.dblite-dbuddy-theme)):is([data-dbetter-theme="abyss"],[data-dbetter-theme="ember"]) #duel .os_viewport { background:var(--ssp-panel)!important; }
-html:where(:not(.dblite-dbuddy-theme)):is([data-dbetter-theme="abyss"],[data-dbetter-theme="ember"]) #content :is(.button,input[type="submit"],input[type="button"]):not(.card *) { background:linear-gradient(135deg,var(--ssp-panel-2),var(--ssp-input))!important;color:var(--ssp-text)!important;border:1px solid var(--ssp-line)!important;border-radius:5px;text-shadow:none; }
-html:where(:not(.dblite-dbuddy-theme)):is([data-dbetter-theme="abyss"],[data-dbetter-theme="ember"]) #content :is(.button_selected,.button_down) { background:var(--ssp-accent)!important;color:var(--ssp-on-accent)!important; }
-html:where(:not(.dblite-dbuddy-theme)):is([data-dbetter-theme="abyss"],[data-dbetter-theme="ember"]) :is(.phase,#turn) { background:var(--ssp-panel)!important;box-shadow:inset 0 0 0 1px var(--ssp-line);border-radius:6px;color:var(--ssp-text); }
-html:where(:not(.dblite-dbuddy-theme)):is([data-dbetter-theme="abyss"],[data-dbetter-theme="ember"]) :is(.phase,#turn)>:is(.background,.phase_inner,.blue,.red) { background:none!important; }
-html:where(:not(.dblite-dbuddy-theme)):is([data-dbetter-theme="abyss"],[data-dbetter-theme="ember"]) :is(.phase,#turn) .background>* { background:none!important; }
-html:where(:not(.dblite-dbuddy-theme)):is([data-dbetter-theme="abyss"],[data-dbetter-theme="ember"]) .phase.active { background:var(--ssp-accent)!important;color:var(--ssp-on-accent); }
-html:where(:not(.dblite-dbuddy-theme)):is([data-dbetter-theme="abyss"],[data-dbetter-theme="ember"]) .phase .phase_txt { color:inherit!important;text-shadow:none!important; }
-/* The current phase, filled with the turn player's colour. DuelingBook marks it .active, and turns every phase light
-   .red on the bottom player's turn or .blue on the top player's (changeDarks). */
-html:where(:not(.dblite-dbuddy-theme))[data-dbetter-theme]:not([data-dbetter-theme="classic"]) .phase.active:has(> .phase_inner.red) { --dblite-turn:var(--ssp-you); }
-html:where(:not(.dblite-dbuddy-theme))[data-dbetter-theme]:not([data-dbetter-theme="classic"]) .phase.active:has(> .phase_inner.blue) { --dblite-turn:var(--ssp-opponent); }
-html:where(:not(.dblite-dbuddy-theme))[data-dbetter-theme]:not([data-dbetter-theme="classic"]) .phase.active { background:var(--dblite-turn,var(--ssp-accent))!important;box-shadow:0 0 0 2px var(--dblite-turn,var(--ssp-accent)),0 0 12px var(--dblite-turn,var(--ssp-accent))!important;border-radius:6px; }
-html:where(:not(.dblite-dbuddy-theme))[data-dbetter-theme]:not([data-dbetter-theme="classic"]) .phase.active > :is(.background,.phase_inner) { background:transparent!important; }
-html:where(:not(.dblite-dbuddy-theme))[data-dbetter-theme]:not([data-dbetter-theme="classic"]) .phase.active .phase_txt { color:var(--ssp-on-accent)!important;text-shadow:none!important;text-decoration:none!important;font-weight:700; }
-html:where(:not(.dblite-dbuddy-theme)):is([data-dbetter-theme="abyss"],[data-dbetter-theme="ember"]) .life_border { background:none!important;box-shadow:inset 0 0 0 1px var(--ssp-you),0 0 5px var(--ssp-you);border-radius:4px; }
-html:where(:not(.dblite-dbuddy-theme)):is([data-dbetter-theme="abyss"],[data-dbetter-theme="ember"]) #lifepoints2 .life_border { box-shadow:inset 0 0 0 1px var(--ssp-opponent),0 0 5px var(--ssp-opponent); }
+html:where(:not(.dblite-dbuddy-theme)):is([data-dbetter-theme="abyss"],[data-dbetter-theme="ember"],[data-dbetter-theme="dusk"]) body,
+html:where(:not(.dblite-dbuddy-theme)):is([data-dbetter-theme="abyss"],[data-dbetter-theme="ember"],[data-dbetter-theme="dusk"]) #content { background:var(--ssp-scenery) fixed!important; }
+html:where(:not(.dblite-dbuddy-theme)):is([data-dbetter-theme="abyss"],[data-dbetter-theme="ember"],[data-dbetter-theme="dusk"]) :is(#circuit_board,#circuit_cover,#greenlines) { display:none!important; }
+html:where(:not(.dblite-dbuddy-theme)):is([data-dbetter-theme="abyss"],[data-dbetter-theme="ember"],[data-dbetter-theme="dusk"]) :is(#deck_constructor,#main_menu) { background:transparent; }
+html:where(:not(.dblite-dbuddy-theme)):is([data-dbetter-theme="abyss"],[data-dbetter-theme="ember"],[data-dbetter-theme="dusk"]) :is(.chat_background,.chat_top_bg,#duel>.cout_txt,#duel_log .log,#duel_log .log_tools,#card_menu,#view>.background_inner) { background:linear-gradient(135deg,var(--ssp-panel-2),var(--ssp-panel))!important;color:var(--ssp-text)!important;border-color:var(--ssp-line)!important; }
+html:where(:not(.dblite-dbuddy-theme)):is([data-dbetter-theme="abyss"],[data-dbetter-theme="ember"],[data-dbetter-theme="dusk"]) #duel .os_viewport { background:var(--ssp-panel)!important; }
+html:where(:not(.dblite-dbuddy-theme)):is([data-dbetter-theme="abyss"],[data-dbetter-theme="ember"],[data-dbetter-theme="dusk"]) #content :is(.button,input[type="submit"],input[type="button"]):not(.card *) { background:linear-gradient(135deg,var(--ssp-panel-2),var(--ssp-input))!important;color:var(--ssp-text)!important;border:1px solid var(--ssp-line)!important;border-radius:5px;text-shadow:none; }
+html:where(:not(.dblite-dbuddy-theme)):is([data-dbetter-theme="abyss"],[data-dbetter-theme="ember"],[data-dbetter-theme="dusk"]) #content :is(.button_selected,.button_down) { background:var(--ssp-accent)!important;color:var(--ssp-on-accent)!important; }
+html:where(:not(.dblite-dbuddy-theme)):is([data-dbetter-theme="abyss"],[data-dbetter-theme="ember"],[data-dbetter-theme="dusk"]) #duel.dblite-duel-layout :is(.phase,#turn) { background:var(--ssp-panel)!important;box-shadow:inset 0 0 0 1px var(--ssp-line);border-radius:6px;color:var(--ssp-text); }
+html:where(:not(.dblite-dbuddy-theme)):is([data-dbetter-theme="abyss"],[data-dbetter-theme="ember"],[data-dbetter-theme="dusk"]) #duel.dblite-duel-layout :is(.phase,#turn)>:is(.background,.phase_inner,.blue,.red) { background:none!important; }
+html:where(:not(.dblite-dbuddy-theme)):is([data-dbetter-theme="abyss"],[data-dbetter-theme="ember"],[data-dbetter-theme="dusk"]) #duel.dblite-duel-layout :is(.phase,#turn) .background>* { background:none!important; }
+/* The current phase keeps the look of the others (no fill); it is told apart by its outline below (a player's trial, 2026-11-27: the
+   filled current phase read darker than the rest). */
+html:where(:not(.dblite-dbuddy-theme)):is([data-dbetter-theme="abyss"],[data-dbetter-theme="ember"],[data-dbetter-theme="dusk"]) #duel.dblite-duel-layout .phase .phase_txt { color:inherit!important;text-shadow:none!important; }
+/* The current phase, outlined in the turn player's colour, the button and its letters; its colours stay those of the other phases (a
+   player's trial, 2026-11-27: filled, its name went dark). DuelingBook marks it .active, and turns every phase light .red on the bottom
+   player's turn or .blue on the top player's (changeDarks). */
+html:where(:not(.dblite-dbuddy-theme))[data-dbetter-theme]:not([data-dbetter-theme="classic"]) #duel.dblite-duel-layout .phase.active:has(> .phase_inner.red) { --dblite-turn:var(--ssp-you); }
+html:where(:not(.dblite-dbuddy-theme))[data-dbetter-theme]:not([data-dbetter-theme="classic"]) #duel.dblite-duel-layout .phase.active:has(> .phase_inner.blue) { --dblite-turn:var(--ssp-opponent); }
+html:where(:not(.dblite-dbuddy-theme))[data-dbetter-theme]:not([data-dbetter-theme="classic"]) #duel.dblite-duel-layout .phase.active { box-shadow:0 0 0 2px var(--dblite-turn,var(--ssp-accent)),0 0 12px var(--dblite-turn,var(--ssp-accent))!important;border-radius:6px; }
+html:where(:not(.dblite-dbuddy-theme))[data-dbetter-theme]:not([data-dbetter-theme="classic"]) #duel.dblite-duel-layout .phase.active .phase_txt { -webkit-text-stroke:2px var(--dblite-turn,var(--ssp-accent));paint-order:stroke fill;text-decoration:none!important;font-weight:700; }
+html:where(:not(.dblite-dbuddy-theme)):is([data-dbetter-theme="abyss"],[data-dbetter-theme="ember"],[data-dbetter-theme="dusk"]) .life_border { background:none!important;box-shadow:inset 0 0 0 1px var(--ssp-you),0 0 5px var(--ssp-you);border-radius:4px; }
+html:where(:not(.dblite-dbuddy-theme)):is([data-dbetter-theme="abyss"],[data-dbetter-theme="ember"],[data-dbetter-theme="dusk"]) #lifepoints2 .life_border { box-shadow:inset 0 0 0 1px var(--ssp-opponent),0 0 5px var(--ssp-opponent); }
 /* Native selection boxes are DOM. The permanent field_zones artwork is an
    external SVG <img>; its internal strokes cannot be targeted by page CSS. */
-html:where(:not(.dblite-dbuddy-theme)):is([data-dbetter-theme="abyss"],[data-dbetter-theme="ember"]) #select_zones>div { outline:1px solid var(--ssp-you);outline-offset:-1px;box-shadow:0 0 5px var(--ssp-you);background:transparent!important; }
-html:where(:not(.dblite-dbuddy-theme)):is([data-dbetter-theme="abyss"],[data-dbetter-theme="ember"]) #select_zones>div:is([id$="select2"],#field_spell2_select) { outline-color:var(--ssp-opponent);box-shadow:0 0 5px var(--ssp-opponent); }
-html:where(:not(.dblite-dbuddy-theme)):is([data-dbetter-theme="abyss"],[data-dbetter-theme="ember"]) #deck_constructor .deck_bg { background:var(--ssp-section-main)!important;box-shadow:inset 0 0 0 1px var(--ssp-section-main-line); }
-html:where(:not(.dblite-dbuddy-theme)):is([data-dbetter-theme="abyss"],[data-dbetter-theme="ember"]) #deck_constructor .side_bg { background:var(--ssp-section-side)!important;box-shadow:inset 0 0 0 1px var(--ssp-line); }
-html:where(:not(.dblite-dbuddy-theme)):is([data-dbetter-theme="abyss"],[data-dbetter-theme="ember"]) #deck_constructor .extra_bg { background:var(--ssp-section-extra)!important;box-shadow:inset 0 0 0 1px var(--ssp-section-extra-line); }
-html:where(:not(.dblite-dbuddy-theme)):is([data-dbetter-theme="abyss"],[data-dbetter-theme="ember"]) #deck_constructor :is(.deck_lbl,.side_lbl,.extra_lbl) { color:var(--ssp-text); }
+html:where(:not(.dblite-dbuddy-theme)):is([data-dbetter-theme="abyss"],[data-dbetter-theme="ember"],[data-dbetter-theme="dusk"]) #select_zones>div { outline:1px solid var(--ssp-you);outline-offset:-1px;box-shadow:0 0 5px var(--ssp-you);background:transparent!important; }
+html:where(:not(.dblite-dbuddy-theme)):is([data-dbetter-theme="abyss"],[data-dbetter-theme="ember"],[data-dbetter-theme="dusk"]) #select_zones>div:is([id$="select2"],#field_spell2_select) { outline-color:var(--ssp-opponent);box-shadow:0 0 5px var(--ssp-opponent); }
+html:where(:not(.dblite-dbuddy-theme)):is([data-dbetter-theme="abyss"],[data-dbetter-theme="ember"],[data-dbetter-theme="dusk"]) #deck_constructor .deck_bg { background:var(--ssp-section-main)!important;box-shadow:inset 0 0 0 1px var(--ssp-section-main-line); }
+html:where(:not(.dblite-dbuddy-theme)):is([data-dbetter-theme="abyss"],[data-dbetter-theme="ember"],[data-dbetter-theme="dusk"]) #deck_constructor .side_bg { background:var(--ssp-section-side)!important;box-shadow:inset 0 0 0 1px var(--ssp-line); }
+html:where(:not(.dblite-dbuddy-theme)):is([data-dbetter-theme="abyss"],[data-dbetter-theme="ember"],[data-dbetter-theme="dusk"]) #deck_constructor .extra_bg { background:var(--ssp-section-extra)!important;box-shadow:inset 0 0 0 1px var(--ssp-section-extra-line); }
+html:where(:not(.dblite-dbuddy-theme)):is([data-dbetter-theme="abyss"],[data-dbetter-theme="ember"],[data-dbetter-theme="dusk"]) #deck_constructor :is(.deck_lbl,.side_lbl,.extra_lbl) { color:var(--ssp-text); }
 /* Readability fixes apply to Classic too. */
 html:where(:not(.dblite-dbuddy-theme))[data-dbetter-theme] #turn>span { color:var(--ssp-text)!important;text-shadow:none; }
 html:where(:not(.dblite-dbuddy-theme)).dbetter-night #duel .cout_txt font[color] { color:var(--ssp-accent)!important; }
@@ -1566,7 +1792,6 @@ html:where(:not(.dblite-dbuddy-theme)).dbetter-dark-boxes:not(.dbetter-night) :i
 html:where(:not(.dblite-dbuddy-theme)).dbetter-dark-boxes:not(.dbetter-night) :is(input, textarea)::placeholder { color:var(--ssp-box-placeholder) !important; opacity:1; }
 html:where(:not(.dblite-dbuddy-theme)).dbetter-dark-boxes:not(.dbetter-night) :is(.combobox_selected, .combo_item:hover, .combo_item.selected) { background:var(--ssp-box-selected) !important; color:var(--ssp-box-selected-text) !important; }
 html.dbetter-dark-boxes:not(.dbetter-night) #preview_txt :is(.dblite-card-ref, .dblite-card-ref:hover) { color:var(--ssp-box-text) !important; }
-
 /* User, 2026-10-28: DBETTER's own deck constructor overlay is as harsh as the text boxes. With dark text boxes in
    the Classic theme, its panels take the Night palette; DuelingBook's own constructor keeps its colours. */
 html.dbetter-dark-boxes:not(.dbetter-night) :is(.dblite-builder-search, .dblite-results-bg, .dblite-access-options, .dblite-lab,
@@ -1595,6 +1820,11 @@ html.dbetter-dark-boxes:not(.dbetter-night) .dblite-results-bg { background:var(
 .dblite-deck-menu-grid button:disabled{opacity:.45}
 /* A card being dragged passes over the search panel (z-index 5), not under it (user, 2026-10-28). */
 #deck_constructor .ui-draggable-dragging{z-index:20!important}
+/* DuelingBook's Export > KDE Decklist sheet (#kde) has no z-index: Spellspeed's search panel, Solo row and Undo drew over
+   it, and the dark look's light constructor text made the labels and the sheet's card names unreadable, on screen and in
+   the print (DuelingBook prints a dom-to-image copy with the computed styles). Keep it above Spellspeed and in its own
+   black-on-light look (user report, 2026-11-22). */
+#deck_constructor #kde{z-index:30!important;color:#000!important}
 
 /* DBuddy owns its host stack and the bottom-right launcher space.
    Preserve our relative window order beneath its host. */
@@ -1648,7 +1878,7 @@ html.dblite-dbuddy-theme[data-dbetter-theme] {
 
 /* Under a DBuddy theme, Spellspeed's buttons beside DuelingBook's own (Solo row, Find card, the Solo duel column) take their look, copied from
    a native button by content.js (syncButtonLook; user, 2026-11-12). */
-html.dblite-button-look :is(#deck_constructor .dblite-solo-launch button, body>.dblite-duel-tools button, #duel .dblite-solo-session :is(button,.dblite-solo-replay), #duel .dblite-solo-same-native) {
+html.dblite-button-look :is(#deck_constructor .dblite-solo-launch button, body>.dblite-duel-tools button, #duel>.dblite-duel-tools button, #duel .dblite-solo-session :is(button,.dblite-solo-replay), #duel .dblite-solo-same-native) {
   background-color: var(--dblite-button-background-color) !important;
   background-image: var(--dblite-button-background-image) !important;
   border-color: var(--dblite-button-border-color) !important;
@@ -1658,7 +1888,7 @@ html.dblite-button-look :is(#deck_constructor .dblite-solo-launch button, body>.
   box-shadow: var(--dblite-button-box-shadow) !important;
   font-family: var(--dblite-button-font-family) !important;
 }
-html.dblite-button-look :is(#deck_constructor .dblite-solo-launch button, body>.dblite-duel-tools button, #duel .dblite-solo-session :is(button,.dblite-solo-replay), #duel .dblite-solo-same-native):hover:not(:disabled) { filter: brightness(1.15); }
+html.dblite-button-look :is(#deck_constructor .dblite-solo-launch button, body>.dblite-duel-tools button, #duel>.dblite-duel-tools button, #duel .dblite-solo-session :is(button,.dblite-solo-replay), #duel .dblite-solo-same-native):hover:not(:disabled) { filter: brightness(1.15); }
 
 /* Under a DBuddy theme the deck column's own icons (sort, info, lock) are dark discs with an accent ring: the deck undo
    (↶) takes the same look, and stays readable while there is nothing to undo (user, 2026-11-12: "just a round thing"). */
@@ -1755,3 +1985,11 @@ html body #deck_constructor .dblite-builder-search .dblite-options input[type=ch
   content:'✕';display:block;width:auto;height:auto;border:0;transform:none;
   color:var(--ssp-panel);font:700 10px/1 Arial,sans-serif;
 }
+/* The pin mark (constructor.js): the card in the panel stays there while the pointer goes over other cards; a click on it lets go. */
+.dblite-pin-mark {
+  position:fixed;z-index:32;box-sizing:border-box;width:20px;height:20px;margin:0;padding:0;
+  display:flex;align-items:center;justify-content:center;border-radius:50%;
+  border:1px solid #ffffff55;background:#141a30e6;color:#fff;box-shadow:0 1px 4px #0009;
+  font:12px/1 "Segoe UI Emoji","Apple Color Emoji",sans-serif;cursor:pointer;
+}
+.dblite-pin-mark:hover,.dblite-pin-mark:focus-visible { border-color:#ffcf6b;outline:none; }

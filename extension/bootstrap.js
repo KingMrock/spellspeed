@@ -7,7 +7,7 @@
   const theme = settings => {
     ownReplay = settings?.replay !== false && settings?.replayRewind !== false;
     const name = Object.hasOwn(settings || {}, 'theme')
-      ? (['night', 'classic', 'abyss', 'ember'].includes(settings.theme) ? settings.theme : 'night')
+      ? (settings.theme === 'mist' ? 'classic' : ['night', 'classic', 'abyss', 'ember', 'dusk'].includes(settings.theme) ? settings.theme : 'night')
       : settings?.nightMode === false ? 'classic' : 'night';
     document.documentElement.dataset.dbetterTheme = name;
     document.documentElement.classList.toggle('dbetter-night', name !== 'classic');

@@ -20,7 +20,7 @@
   const enhancer = () => dbuddyReplay() || !!window.DBXPreviousState || !!document.querySelector('#prev_btn,#previous_btn,#dbx-prev-btn,#dbx-previous-state') ||
     [...document.querySelectorAll('#duel button,#duel input[type="button"],#duel input[type="submit"]')].some(n => /^(?:Prev|Previous)(?: Play| State)?$/i.test(n.value || n.textContent.trim()));
   // Replays of Solo duels too (user, 2026-10-28): DuelingBook flags them solo; a live Solo duel is never a replay.
-  const enabled = () => config.replay && config.replayRewind && captured && window.replay && !enhancer() && !!window.player1?.all_cards_arr;
+  const enabled = () => !window.DBLiteOwnReplay?.active && config.replay && config.replayRewind && captured && window.replay && !enhancer() && !!window.player1?.all_cards_arr;
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
   const PHASES = { DP: 'Draw Phase', SP: 'Standby Phase', M1: 'Main Phase 1', BP: 'Battle Phase', M2: 'Main Phase 2', EP: 'End Phase' };
   // Playback follows the replay's pace at 1-4x, with its sounds; fast forward/backward (scanning) is the quick,
@@ -52,10 +52,20 @@
     marksKey = key;
     return marks = { all, total: all.length, turns, phases, games };
   }
+  const subscribers = new Set(), playbackStops = new Set();
+  let notifiedPosition = null, notifiedPlaying, notifiedScan, landingMode = 'position';
+  function notifyPosition() {
+    const pos = position(), changed = pos !== notifiedPosition;
+    if (!changed && playing === notifiedPlaying && !!scan === notifiedScan) return;
+    notifiedPosition = pos; notifiedPlaying = playing; notifiedScan = !!scan;
+    const state = { pos, changed, playing, scanning: !!scan, mode: landingMode };
+    for (const fn of subscribers) { try { fn(state); } catch (error) { console.warn("Spellspeed notes:", error); } }
+  }
   const position = () => (window.previous_plays || []).length;
   const lastAt = (list, pos) => { let found = null; for (const item of list) { if (item.pos > pos) break; found = item; } return found; };
   function describe(pos) {
-    const m = analyse(), turn = lastAt(m.turns, pos), game = lastAt(m.games, pos);
+    // The turn of this game only: a match's next game shows no turn of the game before (audit, 2026-11-28).
+    const m = analyse(), game = lastAt(m.games, pos), last = lastAt(m.turns, pos), turn = last && (!game || last.game === game.game) ? last : null;
     const phase = turn ? lastAt(m.phases.filter(p => p.pos >= turn.pos), pos) : null;
     return { turn, game, phase: phase ? PHASES[phase.phase] : turn ? 'Draw Phase' : '', play: pos > 0 ? m.all[pos - 1]?.play : 'Start', multi: m.games.length > 1 };
   }
@@ -226,7 +236,7 @@
     if (!enabled() || recording()) return;
     if (!fromPlayer) { scan = 0; clearTimeout(playTimer); }
     const total = analyse().total;
-    target = { pos: Math.max(0, Math.min(total, pos)), ms: target ? Math.max(target.ms, ms) : ms, cue: target ? Math.max(target.cue, cue) : cue };
+    target = { pos: Math.max(0, Math.min(total, pos)), fromPlayer, ms: target ? Math.max(target.ms, ms) : ms, cue: target ? Math.max(target.cue, cue) : cue };
     if (scheduled) return;
     scheduled = true; ui.root?.classList.add('dblite-tl-busy'); render();
     // Let the pressed state paint first: a first visit to a stretch of the replay records it, which takes time.
@@ -234,8 +244,10 @@
   }
   function run() {
     scheduled = false;
-    if (!target) return; // already taken by another run
-    const { pos, ms, cue } = target; target = null;
+    if (!target) { ui.root?.classList.remove('dblite-tl-busy'); render(); return; } // already taken by another run, or dropped by a pause
+    const { pos, ms, cue, fromPlayer } = target; target = null;
+    // A playback step queued just before a pause: paused, it is not taken (audit, 2026-11-28). A seek of the player's replaced it.
+    if (fromPlayer && !playing && !scan) { ui.root?.classList.remove('dblite-tl-busy'); render(); return; }
     // Recording a video or turning the timeline off since the request: the move no longer applies.
     if (!enabled() || recording()) { ui.root?.classList.remove('dblite-tl-busy'); render(); return; }
     const tape = core.status().tape, consistent = tape?.consistent;
@@ -250,7 +262,7 @@
       if (chunk && !chunk.ended && !chunk.rebuilt && chunk.recorded < pos) {
         moveMs = chunk.moveMs;
         // A newer click or key while recording replaces this target (request keeps the move pending).
-        if (!target) target = { pos, ms, cue };
+        if (!target) target = { pos, ms, cue, fromPlayer };
         // A request during the chunk has queued its own run already.
         const queued = scheduled; scheduled = true; render(); if (!queued) pageTimeout.call(window, run, 0);
         return;
@@ -264,7 +276,8 @@
       glide(before, ms);
       if (cue && position() > from) cues(from, position(), cue, ms);
     }
-    ui.root?.classList.remove('dblite-tl-busy'); render(); schedule();
+    landingMode = fromPlayer ? (scan ? 'scan' : 'play') : 'seek';
+    ui.root?.classList.remove('dblite-tl-busy'); render(); landingMode = 'position'; schedule();
   }
   const step = n => request(stepFrom(target ? target.pos : position(), n), 340, false, n > 0 ? Infinity : 0);
   // "Next game →" (content.js) while the timeline is on: a move to the next game's first turn. DuelingBook's own skip
@@ -290,15 +303,26 @@
     }
     if (pos >= m.total) { playing = false; render(); return; }
     // The recorded pace, with long pauses shortened, divided by the chosen speed.
-    const next = stepFrom(pos, 1), now = m.all[pos - 1]?.seconds, then = m.all[next - 1]?.seconds;
+    let next = stepFrom(pos, 1);
+    // A note after a normally skipped play is still an exact playback boundary. Scans and manual seeks bypass this.
+    for (const fn of playbackStops) {
+      try { const stop = fn(pos, next); if (Number.isInteger(stop) && stop > pos && stop <= next) next = stop; } catch {}
+    }
+    const now = m.all[pos - 1]?.seconds, then = m.all[next - 1]?.seconds;
     const gap = Math.max(350, Math.min(1500, Number.isFinite(then - now) ? (then - now) * 1000 : 600)) / speed;
-    nextStepAt = performance.now() + gap;
-    playTimer = setTimeout(() => request(next, Math.min(380, gap * 0.8), true, gap), gap);
+    const wait = Math.max(gap, recordingHere ? window.DBETTERRecorder?.captionDelay?.(pos, next) || 0 : 0);
+    nextStepAt = performance.now() + wait;
+    playTimer = setTimeout(() => request(next, Math.min(380, gap * 0.8), true, gap), wait);
   }
   // User, 2026-10-28: one rule for the icons. ⏸ whenever the replay moves (playing or scanning), and it always pauses;
   // ▶ only when paused. « and » start a scan, and pressed again go back to how it was (playing or paused).
   // While the replay loads after opening (hold), ⏸ shows: it is going to play. Pressing it leaves it paused.
-  function togglePlay() { const moving = playing || !!scan || !!hold; hold = 0; scan = 0; playing = !moving; render(); schedule(); }
+  function togglePlay() {
+    const moving = playing || !!scan || !!hold; hold = 0; scan = 0; playing = !moving;
+    // Paused: a playback step still queued is dropped, so the next step starts from the play on screen.
+    if (!playing && target?.fromPlayer) target = null;
+    render(); schedule();
+  }
   function toggleScan(direction) {
     // A scan while loading: the replay plays when the scan is turned off, as it would have.
     if (hold) { hold = 0; playing = true; }
@@ -494,17 +518,35 @@
     });
     // Outside DuelingBook's stage, which scales #content and positions every div in it absolutely.
     document.body.append(root);
-    let idleTimer = 0;
+    let idleTimer = 0, idleAt = 0;
     // Touch screens have no hover (Android app, 2026-10-28): the controls stay longer, and a tap on the thin progress
     // line brings them back without reaching the cards under it.
-    const wake = () => { root.classList.remove('dblite-tl-idle'); clearTimeout(idleTimer); idleTimer = setTimeout(idle, touch() ? 6000 : 2200); };
     // A tapped control keeps :hover and focus on a touch screen, so there only touching the bar keeps it awake.
-    const idle = () => { if (!dragging && !scheduled && (touch() || !root.matches(':hover,:focus-within'))) root.classList.add('dblite-tl-idle'); else idleTimer = setTimeout(idle, 1200); };
+    const idle = () => {
+      if (document.hidden || root.hidden) return;
+      if (!dragging && !scheduled && (touch() || !root.matches(':hover,:focus-within'))) root.classList.add('dblite-tl-idle');
+      else { idleAt = performance.now() + 1200; idleTimer = setTimeout(idle, 1200); }
+    };
+    const wake = () => {
+      if (document.hidden || root.hidden) return;
+      const delay = touch() ? 6000 : 2200;
+      if (root.classList.contains('dblite-tl-idle')) root.classList.remove('dblite-tl-idle');
+      clearTimeout(idleTimer);
+      idleAt = performance.now() + delay; idleTimer = setTimeout(idle, delay);
+    };
+    ui.resumeIdle = () => {
+      if (root.hidden || root.classList.contains('dblite-tl-idle')) return;
+      clearTimeout(idleTimer);
+      const left = idleAt - performance.now();
+      if (left > 0) idleTimer = setTimeout(idle, left); else idle();
+    };
     // User, 2026-11-01: the tap that brought the resting bar back also pressed a button. A tap sends mouse events too
     // (the browser's, or touch.js's for DuelingBook); waking the bar on their mousemove put a button under the click.
     document.addEventListener('mousemove', event => {
-      if (touch() || event.dbetterTouch || event.sourceCapabilities?.firesTouchEvents) return;
-      const r = stage().getBoundingClientRect(); if (event.clientX >= r.left && event.clientX <= r.right && event.clientY >= r.bottom - 70) wake(); }, { passive: true });
+      if (document.hidden || root.hidden || touch() || event.dbetterTouch || event.sourceCapabilities?.firesTouchEvents) return;
+      const r = stageBox;
+      if (r && event.clientX >= r.left && event.clientX <= r.right && event.clientY >= r.bottom - 70) { pointerWake = true; queueTimeline(); }
+    }, { passive: true });
     root.addEventListener('pointerdown', event => {
       if (event.pointerType !== 'touch') { revealTap = -Infinity; return; }
       const resting = root.classList.contains('dblite-tl-idle');
@@ -513,22 +555,80 @@
     }, true);
     ui.mini.addEventListener('click', event => { event.preventDefault(); event.stopPropagation(); wake(); });
     ui.wake = wake; wake();
-    addEventListener('resize', place);
   }
   const stage = () => document.getElementById('content') || document.body;
   const touch = () => document.documentElement.classList.contains('dbetter-touch');
+  let stageBox = null, layoutDirty = true, timelineFrame = null, pointerWake = false, timelineDirty = false;
+  const placeIds = ['preview', 'show_lbl', 'show1_lbl', 'show2_lbl'];
+  const resizeObserver = typeof ResizeObserver === 'function' ? new ResizeObserver(invalidateTimeline) : null;
+  const layoutObserver = new MutationObserver(records => {
+    if (records.some(record => record.target.getAttribute(record.attributeName) !== record.oldValue)) invalidateTimeline();
+  });
+  let layoutNodes = [];
+  function watchTimelineLayout() {
+    const nodes = [stage(), ...placeIds.map(id => document.getElementById(id))];
+    if (nodes.every((node, i) => node === layoutNodes[i])) return;
+    layoutNodes = nodes; layoutDirty = true; layoutObserver.disconnect(); resizeObserver?.disconnect();
+    for (const node of nodes) if (node) {
+      layoutObserver.observe(node, { attributes: true, attributeOldValue: true, attributeFilter: ['class', 'style', 'hidden'] });
+      resizeObserver?.observe(node);
+    }
+  }
+  function queueTimeline(refresh = false) {
+    if (!window.document || document.hidden || !captured || timelineFrame !== null && !refresh) return;
+    timelineDirty ||= refresh;
+    if (timelineFrame !== null) return;
+    timelineFrame = requestAnimationFrame(() => {
+      timelineFrame = null;
+      const refresh = timelineDirty, wake = pointerWake;
+      timelineDirty = pointerWake = false;
+      if (!document.hidden) {
+        if (refresh) render();
+        if (wake) ui.wake?.();
+      }
+    });
+  }
+  function invalidateTimeline() { layoutDirty = true; queueTimeline(true); }
+  addEventListener('resize', invalidateTimeline);
+  addEventListener('scroll', event => { if (event.target === document || event.target === window) invalidateTimeline(); }, true);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) { ui.resumeIdle?.(); invalidateTimeline(); }
+  });
+  document.addEventListener('change', event => { if (event.target.matches?.('[name="show"]')) invalidateTimeline(); }, true);
+  const rootFlags = () => `${touch()}|${recording()}|${dbuddyHeld()}`;
+  let watchedFlags = rootFlags();
+  new MutationObserver(() => {
+    if (!window.document) return;
+    const flags = rootFlags();
+    if (flags !== watchedFlags) { watchedFlags = flags; invalidateTimeline(); }
+  }).observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'data-dblite-dbuddy-replay-held'] });
+  // Enhancer controls can appear late. Watch their insertion and keep a fallback for page globals.
+  const competingControls = '#dbte-prev-btn,#prev_btn,#previous_btn,#dbx-prev-btn,#dbx-previous-state';
+  const competitors = new MutationObserver(records => {
+    if (records.some(record => [...record.addedNodes, ...record.removedNodes].some(node => node.nodeType === 1 &&
+      (node.matches(competingControls) || node.querySelector(competingControls))))) queueTimeline(true);
+  });
+  function watchCompetitors() {
+    competitors.disconnect();
+    if (document.body) competitors.observe(document.body, { childList: true });
+    const duel = document.getElementById('duel');
+    if (duel) competitors.observe(duel, { childList: true });
+  }
   // Over the bottom of the stage, from the right of the hand options (Hide Hands, Show Hand, Show Both) to the
   // stage's right edge: the timeline takes the place of DuelingBook's replay buttons, which stood beside them.
   // Without those options, from the right of the card preview column.
   function place() {
-    if (!ui.root) return;
-    const r = stage().getBoundingClientRect(), preview = document.getElementById('preview')?.getBoundingClientRect();
-    const options = ['show_lbl', 'show1_lbl', 'show2_lbl'].map(id => document.getElementById(id)?.getBoundingClientRect()).filter(b => b?.width);
+    if (!ui.root || !layoutDirty) return;
+    layoutDirty = false;
+    const [stageNode, previewNode, ...handOptions] = layoutNodes;
+    const r = stageBox = stageNode.getBoundingClientRect(), preview = previewNode?.getBoundingClientRect();
+    const options = handOptions.map(node => node?.getBoundingClientRect()).filter(b => b?.width);
     const after = options.length ? Math.max(...options.map(b => b.right)) + 16 : preview?.width && preview.right < r.left + r.width / 2 ? preview.right + 10 : 0;
     const left = Math.max(r.left + 14, after), right = r.right - 14;
     // Touch screens (Android app, 2026-10-28): at the very bottom of the screen, to cover less of the hand.
     const bottom = document.documentElement.classList.contains('dbetter-touch') ? 2 : Math.round(Math.max(0, innerHeight - r.bottom) + 10);
-    Object.assign(ui.root.style, { left: `${Math.round(left)}px`, width: `${Math.round(right - left)}px`, bottom: `${bottom}px` });
+    for (const [key, value] of Object.entries({ left: `${Math.round(left)}px`, width: `${Math.round(right - left)}px`, bottom: `${bottom}px` }))
+      if (ui.root.style[key] !== value) ui.root.style[key] = value;
   }
   function renderMarks() {
     const m = analyse();
@@ -548,7 +648,10 @@
   // DuelingBook shows its replay buttons through proxy copies (watchComponent) of hidden inputs; the proxies are
   // what has to go while the timeline is on.
   function markNativeButtons() {
-    for (const id of ['play_btn', 'pause_replay_btn', 'next_btn', 'fast_btn']) window.jQuery?.('#' + id).data('proxy')?.[0]?.classList.add('dblite-native-replay-btn');
+    for (const id of ['play_btn', 'pause_replay_btn', 'next_btn', 'fast_btn']) {
+      const proxy = window.jQuery?.('#' + id).data('proxy')?.[0];
+      if (proxy && !proxy.classList.contains('dblite-native-replay-btn')) proxy.classList.add('dblite-native-replay-btn');
+    }
   }
   // The DBuddy note, from when the duel is on screen, until closed or timed out. 'held': Spellspeed's timeline runs the
   // replay and DBuddy's replay tools are held back (once per browser session, 10 s). 'running': DBuddy's replay module
@@ -561,7 +664,7 @@
   let dbuddyNoteState = 'unseen';
   function dbuddyNote(kind) {
     let note = document.getElementById('dblite-dbuddy-replay-note');
-    if (!kind || dbuddyNoteState === 'closed' || recording() || (kind === 'held' && dbuddyNoteState === 'unseen' && heldSeen())) { if (note) note.hidden = true; return; }
+    if (!kind || dbuddyNoteState === 'closed' || recording() || (kind === 'held' && dbuddyNoteState === 'unseen' && heldSeen())) { if (note && !note.hidden) note.hidden = true; return; }
     if (!note) {
       note = element('div', 'dblite-dbuddy-note'); note.id = 'dblite-dbuddy-replay-note'; note.setAttribute('role', 'status');
       const close = element('button', 'dblite-dbuddy-note-close', '×'); close.type = 'button'; close.setAttribute('aria-label', 'Close');
@@ -570,8 +673,9 @@
       for (const type of ['mousedown', 'click', 'dblclick', 'contextmenu', 'keydown']) note.addEventListener(type, event => event.stopPropagation());
       document.body.append(note);
     }
-    note.querySelector('.dblite-dbuddy-note-text').textContent = dbuddyNotes[kind];
-    note.hidden = false;
+    const text = note.querySelector('.dblite-dbuddy-note-text');
+    if (text.textContent !== dbuddyNotes[kind]) text.textContent = dbuddyNotes[kind];
+    if (note.hidden) note.hidden = false;
     if (dbuddyNoteState === 'unseen') {
       dbuddyNoteState = 'shown';
       if (kind === 'held') try { sessionStorage.setItem('dblite-dbuddy-replay-held', '1'); } catch { /* Shown again next time. */ }
@@ -579,20 +683,26 @@
     }
   }
   function render() {
+    if (document.hidden || !captured && !ui.root) return;
     const onScreen = config.replay && config.replayRewind && captured && !!window.player1?.all_cards_arr?.length;
     dbuddyNote(onScreen && (dbuddyReplay() ? 'running' : dbuddyHeld() ? 'held' : null));
     const on = enabled() && !recording();
-    document.documentElement.classList.toggle('dblite-timeline-on', on);
-    if (!on) { if (ui.root) ui.root.hidden = true; if (playing || scan) { playing = false; scan = 0; clearTimeout(playTimer); } return; }
+    const html = document.documentElement;
+    if (html.classList.contains('dblite-timeline-on') !== on) html.classList.toggle('dblite-timeline-on', on);
+    if (!on) { if (ui.root && !ui.root.hidden) { ui.root.hidden = true; layoutDirty = true; } if (playing || scan) { playing = false; scan = 0; clearTimeout(playTimer); } return; }
     markNativeButtons();
     if (!ui.root) build();
-    ui.root.hidden = false; place();
+    if (ui.root.hidden) { ui.root.hidden = false; ui.resumeIdle?.(); }
+    watchTimelineLayout(); place();
     const m = analyse(), pos = scrub ? scrub.pos : target ? target.pos : position(), pct = scrub ? scrub.pct : m.total ? pos / m.total * 100 : 0;
-    renderMarks();
-    ui.fill.style.width = ui.miniFill.style.width = pct + '%'; ui.thumb.style.left = pct + '%';
     // How far the replay is recorded (preloaded): moves up to there are instant.
     const tape = core.status().tape, loaded = !tape ? 0 : tape.ended ? 100 : m.total ? Math.min(100, tape.recorded / m.total * 100) : 0;
-    const loadedWidth = loaded.toFixed(2) + '%'; if (ui.loadedWidth !== loadedWidth) ui.loaded.style.width = ui.loadedWidth = loadedWidth;
+    const loadedWidth = loaded.toFixed(2) + '%';
+    const state = `${marksKey}|${pos}|${pct}|${loadedWidth}|${!!hold}|${playing}|${scan}|${speed}`;
+    if (state === ui.state) { notifyPosition(); return; }
+    ui.state = state; renderMarks();
+    ui.fill.style.width = ui.miniFill.style.width = pct + '%'; ui.thumb.style.left = pct + '%';
+    if (ui.loadedWidth !== loadedWidth) ui.loaded.style.width = ui.loadedWidth = loadedWidth;
     ui.track.setAttribute('aria-valuemin', '0'); ui.track.setAttribute('aria-valuemax', String(m.total)); ui.track.setAttribute('aria-valuenow', String(pos));
     const text = label(pos); ui.track.setAttribute('aria-valuetext', text); ui.label.textContent = text;
     ui.count.textContent = hold ? `Loading ${Math.floor(loaded)}%` : `${pos} / ${m.total}`;
@@ -603,16 +713,23 @@
     ui.speed.textContent = speed + '×';
     ui.prevTurn.disabled = ui.back.disabled = ui.scanBack.disabled = pos === 0;
     ui.next.disabled = ui.nextTurn.disabled = ui.scanFwd.disabled = pos >= m.total;
+    // Subscribers run after the play lands and before run() schedules another play.
+    notifyPosition();
   }
 
   // Keys outside text fields: ←/→ step, Shift+←/→ turn, Space or K play/pause, J/L fast backward/forward. Keys the
   // user mapped to DBETTER shortcuts keep their shortcut; Space is DBETTER's peek key only while a card viewer is open.
   document.addEventListener('keydown', event => {
     const target = event.target, key = event.key.toLowerCase();
+    // DuelingBook's Hide Hands / Show Hand / Show Both radios keep the focus after a click, and the browser moves a focused
+    // radio group with the arrow keys: ← or Shift+← then changed the hand setting instead of stepping (Show Both came back
+    // after Hide Hands, user report 2026-11-20). On those radios ← and → (with or without Shift) stay the timeline's;
+    // Space still selects a radio reached with Tab.
+    const handRadio = el => (key === 'arrowleft' || key === 'arrowright') && !!el?.matches?.('input[type="radio"][name="show"]');
     // rules.skipInput: keys typed in DBuddy's panel (a shadow root, whose fields the target check below cannot see).
     if (rules.skipInput(event) || event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey || !enabled() || recording() ||
-        target.closest?.('input,textarea,select,[contenteditable]:not([contenteditable="false"]),[role="textbox"],.chat,#chats,#watch_chat') ||
-        document.activeElement?.matches('input,textarea,select,[contenteditable="true"]')) return;
+        (!handRadio(target) && target.closest?.('input,textarea,select,[contenteditable]:not([contenteditable="false"]),[role="textbox"],.chat,#chats,#watch_chat')) ||
+        (!handRadio(document.activeElement) && document.activeElement?.matches('input,textarea,select,[contenteditable="true"]'))) return;
     const actions = { arrowleft: () => event.shiftKey ? jumpTurn(-1) : step(-1), arrowright: () => event.shiftKey ? jumpTurn(1) : step(1), k: togglePlay, ' ': togglePlay, j: () => toggleScan(-1), l: () => toggleScan(1) };
     const peek = key === ' ' && config.keys?.peek === ' ' && document.querySelector('.dblite-fan,.dblite-classic-switch');
     if (!actions[key] || peek || (config.shortcuts && Object.entries(config.keys || {}).some(([action, mapped]) => mapped === key && !(key === ' ' && action === 'peek')))) return;
@@ -713,12 +830,21 @@
     document.querySelectorAll('#spark > svg').forEach(node => node.remove());
     try { window.spark?.stop?.(); } catch {}
   });
-  window.DBETTERRewind = Object.freeze({ render, request, nextGame, label, recordPlayback, motion: Object.freeze({ placement, glide }) });
+  window.DBETTERRewind = Object.freeze({ render, request, nextGame, label, describe, analyse, position,
+    playing: () => playing, scanning: () => !!scan,
+    pause: () => { if (playing || scan || hold) togglePlay(); },
+    play: () => { if (!playing || scan || hold) { hold = 0; scan = 0; playing = true; render(); schedule(); } },
+    subscribe: fn => { subscribers.add(fn); return () => subscribers.delete(fn); },
+    playbackStops: fn => { playbackStops.add(fn); return () => playbackStops.delete(fn); },
+    root: () => ui.root, track: () => ui.track,
+    recordPlayback, motion: Object.freeze({ placement, glide }) });
   window.DBETTERReplayCapture.subscribe(text => {
     try { core.capture(text); captured = true; } catch { captured = false; }
+    if (captured) watchCompetitors();
     render();
   });
   // On load DuelingBook plays the replay itself. Once its duel exists, the tape takes over from that position.
+  let nextBarCheck = 0;
   setInterval(() => {
     // Turned off and on again: take over again, so DuelingBook's own playback does not run behind hidden controls
     // (release review, 2026-10-29).
@@ -726,7 +852,12 @@
     if (!taken && enabled() && !recording() && !window.DBETTERRebuilding) {
       taken = true; hold = window.paused ? 0 : performance.now(); playing = false; window.pauseE?.(); request(position(), 0);
     }
-    if (!dragging && !scheduled) render();
+    // Unannounced page globals and partial preload progress can still change while the bar sits idle.
+    const now = performance.now();
+    if (!document.hidden && captured && !dragging && !scheduled && now >= nextBarCheck) {
+      nextBarCheck = now + 1000;
+      queueTimeline(true);
+    }
   }, 250);
   rules.onDbuddy?.(() => render());
   preloadTick();

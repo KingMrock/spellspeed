@@ -930,6 +930,25 @@
   // your GY") fits too, after the ones that name it. Read from the card texts, like Access; not rules-complete.
   // action: an add / Special Summon / Set that Access's reader takes (fetchClauses); verb: read here (describeActions);
   // category: an Effect filter category; test: a pattern on the card text. intransitive: the words after it are the card.
+  const removalVerbs = ['destroy', 'banish', 'return', 'send', 'tribute'];
+  const reflectTest = kind => {
+    const K = kind === 'battle' ? 'battle ' : kind === 'effect' ? '(?:effect )' : '(?:(?:battle|effect) )?', k = kind === 'effect' ? '(?:effect )?' : K;
+    return new RegExp([
+      `\\byour opponent (?:also )?takes (?:any |all |twice |double )?(?:the |that )?${K}damage(?: [^.;]*?)? you would (?:have taken|take)\\b`,
+      `\\byour opponent takes the ${kind === 'battle' ? 'battle ' : 'effect '}damage from that card\\b`, `\\b${K}damage you took from this battle is also inflicted\\b`,
+      `\\binstead of you, your opponent takes (?:the |any )?${K}damage\\b`,
+      `\\b(?:any|all|the(?: next)?) ${K}damage you (?:would take|take|would have taken)[^.;]*?(?:is |are )?(?:also )?inflict(?:s|ed)?\\b[^.;]*\\byour opponent\\b`,
+      `\\b${K}damage you take [^.;]*\\bequal effect damage to your opponent\\b`,
+      `\\bif you take ${K}damage [^.]*\\byour opponent takes\\b`,
+      ...(kind === 'battle' ? [] : [`\\binflict(?:s)? damage to you[^.]*: your opponent takes (?:the|that) damage\\b`, `\\btake damage from [^.:]*effect[^.]*\\binflict (?:the same amount of|damage) [^.]*opponent`, `\\beffect: inflict double the damage you took\\b`, `effect damage: inflict damage to your opponent equal to the damage you took`]),
+      // "If you take battle damage …: Inflict damage to your opponent equal to …", "the same amount of damage".
+      `\\b(?:if|when|each time) you (?:take|took) (?:battle or effect |${kind ? k : '(?:battle |effect )?'})damage\\b[^.]*\\binflict (?:(?:the same amount of|double the) )?damage (?:to your opponent )?(?:equal to the (?:amount of )?(?:(?:battle|effect) )?damage you took|to your opponent|equal to the amount)`,
+    ].join('|'));
+  };
+  const REFLECT_BOTH = reflectTest(''), REFLECT_BATTLE = reflectTest('battle'), REFLECT_EFFECT = reflectTest('effect');
+  const REFLECT_WORDS = what => [...new Set(['reflect', 'reflects', 'reflecting', 'redirect', 'redirects', 'send back', 'sends back', 'return', 'returns', 'deflect', 'deflects'].flatMap(v => ['', 'the ', 'any ', 'all ', 'all the ', 'your '].flatMap(w => [`${v} ${w}${what}`, `${v} ${w}${what}s`])).concat(
+    [`${what} reflection`, `${what} reflect`, `${what} reflector`, `${what} redirect`, `${what} redirection`, `reflected ${what}`, `opponent takes ${what} instead`, `opponent takes the ${what} instead`, `opponent takes your ${what}`, `opponent takes the ${what}`, `opponent takes my ${what}`, `opponent takes ${what} instead of you`, `opponent takes the ${what} instead of you`, `opponent takes ${what} instead of me`, `your opponent takes the ${what} instead of you`, `your opponent takes ${what} instead`, `your opponent takes the ${what} instead`, `inflict ${what} you would take to your opponent`, `inflict ${what} taken to your opponent`],
+    what === 'damage' ? ['reflect', 'reflects', 'reflector', 'reflect dmg', 'reflects dmg', 'damages reflection', 'opponent takes it instead', 'opponent takes them instead', 'opponent takes it instead of you', 'opponent takes them instead of you', 'opponent takes battle or effect damage instead'] : []))];
   const DESCRIBE_CONCEPTS = [
     { key: 'search', label: 'Searches', words: ['search', 'searcher', 'tutor', 'add from deck'], action: 'add', from: 'deck' },
     { key: 'recycle', label: 'Adds back', words: ['recycle', 'recursion', 'salvage', 'add from gy'], action: 'add', from: 'gy' },
@@ -945,8 +964,22 @@
     { key: 'tribute', label: 'Tributes', words: ['tribute', 'tributing', 'sacrifice', 'sac', 'tribute off'], verb: 'tribute' },
     // Removal and board wipes (players' words): any way off the opponent's field (destroy, banish, bounce, spin, send, Tribute);
     // a board wipe takes all cards of a kind, from either field unless the query says whose.
-    { key: 'removal', label: 'Removes the opponent’s cards', words: ['removal', 'remover', 'board removal', 'field removal'], verbs: ['destroy', 'banish', 'return', 'send', 'tribute'], owner: 'opponent', field: true },
+    { key: 'removal', label: 'Removes the opponent’s cards', words: ['removal', 'remover', 'board removal', 'field removal'], verbs: removalVerbs, owner: 'opponent', field: true },
+    // Players' words (user, 2026-11-18). Count, kind and means refer to the removed object of one action.
+    { key: 'spot', label: 'Removes one opponent card', words: ['spot removal', 'spot remover', 'single removal', 'single target removal', '1 for 1 removal', 'one for one removal'], verbs: removalVerbs, field: true, owner: 'opponent' },
+    { key: 'backrow', label: 'Removes the opponent’s Spells/Traps', words: ['backrow removal', 'backrow remover', 'backrow hate', 'backrow destruction', 'spell trap removal', 'spells traps removal', 's/t removal'], verbs: removalVerbs, field: true, owner: 'opponent' },
+    { key: 'nondestroy', label: 'Removes without destroying', words: ['non destruction removal', 'nondestruction removal', 'non destructive removal', 'nondestructive removal', "removal that doesn't destroy", 'removal that does not destroy', 'removal that doesnt destroy'], verbs: ['banish', 'return', 'send', 'tribute', 'control'], field: true, owner: 'opponent' },
+    { key: 'monsternegate', label: 'Negates monster effects', words: ['monster negate', 'monster negation', 'monster negater', 'monster negator', 'monster effect negate', 'monster effect negation', 'imperm'], verbs: ['negate', 'negateMonster'], intransitive: true },
+    { key: 'summonnegate', label: 'Negates a Summon', words: ['summon negate', 'summon negation', 'summon negater', 'summon negator', 'negate summon', 'negates summon', 'solemn'], verb: 'negateSummon', intransitive: true },
+    { key: 'gyhate', label: 'GY hate', words: ['gy hate', 'graveyard hate', 'grave hate', 'gy disruption', 'graveyard disruption', 'anti gy', 'gy removal', 'graveyard removal'], verbs: ['banish', 'gyReturn', 'return', 'gyNegate', 'gyReplacement'], owner: 'opponent', intransitive: true },
     { key: 'wipe', label: 'Clears the field', words: ['board wipe', 'boardwipe', 'board wiper', 'field wipe', 'wipe', 'nuke', 'board nuke', 'mass removal', 'sweeper', 'board clear', 'clear the board', 'clear the field', 'field clear'], verbs: ['destroy', 'banish', 'return', 'send'], all: true, field: true, owner: 'opponent' },
+    // Players' words (user, 2026-11-18). A "kaiju" is any monster whose own Summon Tributes the opponent's monster(s): the Kaiju
+    // cards, Lava Golem, Volcanic Queen, The Great Gallant Bandit, Thestalos the Shadowfire Monarch (describeKaiju); the word
+    // stays the "Kaiju" archetype after a verb, beside other words of the card or with a minus ("search kaiju", "kaiju spell").
+    // A board breaker dismantles the opponent's board with no set-up of its own, one card or all (user: Raigeki, Dark Hole, Evenly
+    // Matched, Lightning Storm, Cosmic Cyclone, Gordian Slicer, Ultimate Slayer, kaijus); read in conceptHit.
+    { key: 'kaiju', label: 'Kaiju: Tributes the opponent’s monster to Summon itself', words: ['kaiju', 'kaiju like', 'kaiju style'], archetypeWord: 'kaiju', intransitive: true },
+    { key: 'breaker', label: 'Board breaker', words: ['board breaker', 'boardbreaker', 'board break', 'board breaking', 'break the board', 'break boards', 'break a board', 'field breaker'], intransitive: true },
     { key: 'omni', label: 'Negates any card or effect', words: ['omni negate', 'omninegate', 'omni negation', 'omni', 'omni negater'], verb: 'negate', any: true, intransitive: true },
     { key: 'negate', label: 'Negates', words: ['negate', 'negation', 'negater', 'negator'], verb: 'negate' },
     { key: 'bounce', label: 'Returns to the hand', words: ['bounce', 'return to hand'], verb: 'return', to: 'hand' },
@@ -960,6 +993,11 @@
     { key: 'handtrap', label: 'Hand trap', words: ['hand trap', 'handtrap'], category: 'handtrap', mark: /\b(?:discard|reveal|banish|send) this card\b|\bspecial summon this card \(?from your hand|\bactivate this card from your hand/, intransitive: true },
     { key: 'floodgate', label: 'Floodgate', words: ['floodgate', 'lock', 'stun'], category: 'floodgate', mark: /\bcannot\b|\bcan't\b|\bcan only\b|\bmust (?:first )?set\b|\bneither player can\b|\bnegat|\bbanished instead\b/, intransitive: true },
     { key: 'burn', label: 'Burn', words: ['burn', 'burn damage', 'inflict damage', 'effect damage'], category: 'burn', mark: /\binflicts?\b|\b(?:takes|loses) \d+/, intransitive: true },
+    // Damage sent back (user, 2026-11-25: "a monster that reflects the damages", "your opponent takes them instead of you"): the
+    // opponent takes what you would have taken, or as much as you took. Not damage of the card's own making (Ring of Destruction).
+    { key: 'reflect', label: 'Reflects damage', words: REFLECT_WORDS('damage'), test: REFLECT_BOTH, intransitive: true },
+    { key: 'reflectbattle', label: 'Reflects battle damage', words: REFLECT_WORDS('battle damage'), test: REFLECT_BATTLE, intransitive: true },
+    { key: 'reflecteffect', label: 'Reflects effect damage', words: REFLECT_WORDS('effect damage'), test: REFLECT_EFFECT, intransitive: true },
     { key: 'gain', label: 'Gains LP', words: ['lp gain', 'gain lp', 'heal', 'life gain', 'lifegain', 'gain life points', 'recover lp'], category: 'gain', mark: /\bgains?\b/, intransitive: true },
     { key: 'token', label: 'Makes Tokens', words: ['token', 'token maker'], category: 'token', mark: /\btokens?\b/, intransitive: true },
     { key: 'equip', label: 'Equips', words: ['equip', 'equips'], category: 'equip', mark: /\bequip/, intransitive: true },
@@ -979,6 +1017,33 @@
       return /\b(?:neither player can|(?:your opponent|each player|players|both players) cannot|monsters (?:your opponent controls|on the field) cannot) (?:special summon|normal summon|summon|activate|add|set|declare|conduct|attack|draw|tribute|be used)\b|\b(?:each player|neither player|your opponent|players) can only (?:control|activate|summon|special summon|attack)\b|\b(?:players|each player|both players|your opponent) must (?:first )?set\b|\b(?:(?:any|all|each) (?:cards?|monsters?)|(?:spells? and traps?|cards?|monsters?) sent)[^.;]*\b(?:is|are) banished instead\b|\bnegate (?:the )?effects of all\b|\b(?:effects of (?:all |face-up )?[^.;:]*|(?:all |face-up )?(?:monsters|spells|traps)[^.;:]*) (?:are|have their effects) negated\b/.test(line);
     }) || '';
   }
+  // A monster's own Summon procedure that Tributes the opponent's monster(s) ("Special Summon this card … to your opponent's field
+  // … by Tributing 1 monster they control", "You can Tribute 1 … monster on your opponent's side of the field to Special Summon this
+  // card", "Tribute Summon this card face-up by Tributing monsters in your hand and/or your opponent's field", Ra's "3 Tributes from
+  // either side of the field"). Not an effect that Tributes after the Summon (Witchcrafter Marka) or lets other monsters do it.
+  const KAIJU_OPPONENT = /\b(?:they control|your opponent (?:currently )?controls|your opponent's (?:field|side|monster)|opponent's monsters?|either (?:side|field))\b/;
+  function describeKaiju(card) {
+    if (card.card_type !== 'Monster') return '';
+    const text = normalize(card.effect || '');
+    for (const sentence of text.split(/(?<=[.])\s+|\n+/)) {
+      const own = /\b(?:special|tribute|normal) summon this card\b|\bmust (?:first )?be (?:either fusion summoned, or )?(?:special )?summoned\b|\bcannot be special summoned except\b|\bto normal summon\b/.test(sentence);
+      const by = sentence.match(/\bby tributing\b(?! this card)([^.;:,]{0,90})/), to = sentence.match(/\btribute\b([^.;:,]{0,90}?)\bto (?:special |tribute |normal )?summon this card\b/);
+      if (own && (by && KAIJU_OPPONENT.test(by[1]) || to && KAIJU_OPPONENT.test(to[1])) || /\brequires \d+ tributes from either side of the field\b/.test(sentence)) return sentence.trim();
+    }
+    return '';
+  }
+  // Board breakers besides kaijus and board wipes: mass negation, several of the opponent's cards at once, the opponent made to
+  // remove their own (Evenly Matched), Tributing every monster (Nibiru), the opponent's monsters as material (Super Polymerization).
+  const DESCRIBE_BREAKS = [
+    /\bnegate the effects of (?:all )?(?:face-up )?(?:cards|monsters)\b[^.;:]*?\b(?:your opponent (?:currently )?controls|on the field)\b/,
+    /\b(?:cards?|monsters?) your opponent (?:currently )?controls\b[^.;]*?\btheir effects are negated\b/,
+    /\b(?:up to (?:2|3|4|5|two|three|four|five)|any number of) (?:face-up |face-down |set |other )?(?:cards?|monsters?|spells?(?:\/traps?| and traps?)?|traps?)\b(?!\s+counters?)(?: [^.;:]{0,40}?)? (?:your opponent controls|they control|on the field|on your opponent's field)\b[^.;]{0,40};\s*(?:and )?(?:destroy|banish|return|shuffle|send|tribute)\b/,
+    /\b(?:make )?your opponent (?:must )?(?:banish|send|shuffle|return|destroy|tribute)\b[^.;]*?\b(?:from their field|cards they control|monsters they control)\b/,
+    /\btribute (?:all|as many)\b[^.;]*?\bmonsters? (?:on the field|your opponent controls)\b/,
+    // Targets on the field removed later in the sentence (Gordian Slicer: "…, then return those targeted cards to the hand").
+    /\btarget (?:up to \d+ |any number of |\d+ )(?:face-up |face-down |set )?(?:cards?|monsters?|spells?(?:\/traps?)?)\b[^.;:]{0,40}?\b(?:on the field|your opponent controls)\b[^.]{0,160}?\b(?:destroy|banish|return|shuffle) (?:those|them|that|it)\b/,
+    /\b(?:fusion|synchro|xyz|link) summon\b[^.]*?\busing (?:monsters?|cards?) (?:from either field|on either field|you and your opponent control|your opponent controls)\b|\buse (?:1 |a |up to \d+ )?monsters? your opponent controls as (?:fusion |synchro |xyz |link )?materials?\b/,
+  ];
   // Where this action's object comes from; top-of-Deck wording belongs only to Describe (Card Trooper).
   const DESCRIBE_SOURCES = {
     deck: text => mainDeckSource.test(text) || /\bin (?:your|the|their) (?:main )?deck\b|\bfrom (?:the )?top of (?:your|the|their|your opponent's) deck\b|\b(?:top|bottom)\s+(?:\w+\s+)?cards?\s+of\s+your opponent's\s+deck\b/i.test(text),
@@ -1018,6 +1083,15 @@
   }
   // Who activates what a reaction negates: "When your opponent activates …" or anyone ("When a card or effect is activated").
   const describeEventOwner = event => /\b(?:your opponent|opponent's|they)\b/i.test(event || '') ? 'opponent' : /\byou activate\b/i.test(event || '') ? 'own' : 'either';
+  // The source of the affected card, before qualifications on that card ("with the same Type as a monster in my GY").
+  // Read the possessive of the zone itself: "from your hand, field, or GY" still names only your GY.
+  function describeGyOwner(object) {
+    const source = object.split(/\b(?:with the same|with a different|equal to|except|for each|or up to|up to the number)\b/i)[0];
+    const place = source.match(/\b(?:in|from) (?:(your opponent's|their|your|either player's|either|the|a|any|both) )?(?:(?:hand|deck|field|banishment|extra deck),? (?:or |and |and\/or )?){0,4}(?:gy|graveyard)s?\b/i);
+    if (!place) return '';
+    const whose = (place[1] || '').toLowerCase();
+    return whose === 'your' ? 'own' : whose === 'their' || whose === "your opponent's" ? 'opponent' : 'either';
+  }
   // Keep known objects; an unresolved "it" or an unknown qualified object is not "any card".
   function describeObject(text, names) {
     const excluded = [];
@@ -1040,7 +1114,7 @@
       const previous = i > 0 && effects[i - 1] === effect ? clauses[i - 1] : '';
       for (let j = 0; j < matches.length; j++) {
         const match = matches[j], before = clause.slice(0, match.index), ing = DESCRIBE_ING[match[1].toLowerCase()], word = ing || match[1].toLowerCase();
-        const verb = /control/.test(word) ? 'control' : /summon/.test(word) ? 'summon' : /^(?:shuffle|place)$/.test(word) ? 'return' : word;
+        let verb = /control/.test(word) ? 'control' : /summon/.test(word) ? 'summon' : /^(?:shuffle|place)$/.test(word) ? 'return' : word;
         // "by Tributing 1 monster they control", "by banishing 1 LIGHT and 1 DARK monster from your GY": a procedure or cost.
         const byWay = /\bby\s+$/i.test(before);
         if (ing && !byWay) continue;
@@ -1060,6 +1134,11 @@
         }
         if (verb === 'control') { tail = tail.replace(/^\s*of\s+/i, ' '); antecedent ||= previous.match(/\btarget\s+(.+)/i)?.[1] || ''; }
         let object = (pronoun || verb === 'control' && /^\s*(?:that|those)/i.test(tail)) ? antecedent ? `${antecedent} ${tail.replace(/^\s*(?:it|them|that (?:opponent's )?(?:target|card|monster)s?|those (?:targets|cards|monsters))\b/i, '').replace(/\s+(?:and|but|then)\b[^]*$/i, '')}` : '' : tail;
+        // "Those targeted cards" can reach past an intervening cost (Gordian Slicer). Use the target of this effect.
+        if (/^\s*(?:those|the) targeted (?:cards|monsters)\b/i.test(tail)) {
+          const target = effect.text.slice(0, effect.text.indexOf(clause)).match(/\btarget\s+([^;:.]{1,160});/i);
+          if (target) object = target[1] + tail;
+        }
         if (verb === 'send' && !/\bto (?:the |their |its owner's |your )?(?:gy|graveyard)\b/i.test(tail)) continue;
         // A drawback on what the effect brought out ("destroy it during the End Phase", "banish it when it leaves the field").
         if (/\bwhen it leaves the field\b/i.test(tail) || /^\s*(?:it|them|that monster|those monsters)\s+(?:during|at the end of)\b[^,;]*\bend phase\b/i.test(tail) || verb === 'discard' && /\byour opponent (?:can|may)\s+$/i.test(before)) continue;
@@ -1070,6 +1149,13 @@
         const to = verb === 'return' ? /\bto (?:the |its |their |your )?(?:owner's |owners' )?hands?\b/i.test(tail) ? 'hand' : /\b(?:into|to|on) (?:the |its |their |your )?(?:(?:top|bottom) of (?:the |your |their )?)?(?:owner's |owners' )?(?:main |extra )?deck\b/i.test(tail) ? 'deck' : '' : '';
         let phrase = null, any = false, owner = '';
         if (verb === 'negate') {
+          // One resolution can negate either a Summon or an activation. Keep both objects for the respective queries.
+          if (/^\s*(?:the |that |its )?(?:normal |flip |special )?summon\b/i.test(clause.slice(match.index + match[0].length)))
+            list.push({ verb: 'negateSummon', where: '', clause, effect, owner: describeEventOwner(effect.condition) });
+          const gyEvent = effect.condition.match(/\bactivat(?:es?|ed)\b[^;:,]{0,60}\b(?:in|from) [^;:]{0,60}/i)?.[0];
+          const gyObject = /\beffects?\b[^;:.]{0,75}\b(?:activat(?:es?|ed)|move)\b/i.test(tail) ? tail : /\b(?:activation|effect)\b/i.test(tail) && gyEvent;
+          const gyOwner = gyObject && describeGyOwner(gyObject);
+          if (gyOwner) list.push({ verb: 'gyNegate', where: gyObject, clause, effect, owner: gyOwner, targets: false });
           if (/^\s*(?:(?:the|that|an?|this|its)\s+)?attacks?\b/i.test(tail)) continue;
           // The activation event precedes costs; Spell Card or effect stays typed (Herald of Green Light).
           const event = [...effect.text.slice(0, effect.text.indexOf(clause) + match.index).matchAll(/\b(?:when|if)\s+([^:;]*?\bactivat(?:e[sd]?|ion)\b[^:;]*)/gi)].at(-1)?.[1] || '';
@@ -1084,6 +1170,9 @@
           if (/\btraps?\b/i.test(what)) kinds.push('Trap');
           if (/\bmonsters?\b/i.test(what)) kinds.push('Monster');
           any = reactive && (kinds.length === 3 || !kinds.length && /\bcards?\s*,?\s*(?:or|\/)\s*(?:the )?effects?\b/i.test(what));
+          // "When a card effect is activated" includes monster effects even when limited to a location (Skull Meister).
+          if (reactive && !kinds.length && /\bcard effect\b/i.test(what))
+            list.push({ verb: 'negateMonster', where: event, clause, effect, owner: describeEventOwner(event) });
           if (!kinds.length && !any && !/\b(?:(?:all|each|every|(?:up to )?\d+) (?:face-up )?|face-up )cards?\b/i.test(what)) continue;
           phrase = { refs: [], kinds: any || !kinds.length ? null : kinds, frames: [], properties: [], tuner: false, abilities: [], attributes: [], types: [], stats: {}, not: [] };
           // A reaction negates what the activating player plays; else whose card the negated effects are on.
@@ -1091,7 +1180,11 @@
         } else if (verb !== 'draw') phrase = self ? { ...describeObject('monster', names), refs: [{ mode: 'exact', name: normalize(card.name), label: card.name }] } : describeObject(object, names);
         // A destination stays in (an unresolved "the cards to the Deck" is not a card on the field); "that opponent's card" is one.
         const returnSource = object.replace(/^\s*up to\s+/i, '').replace(/\b(?:equal to|up to|so the number|for each)\b[^]*$/i, '');
-        if (verb === 'return' && (!to || self || !object || /\b(?:fusion materials?|the above cards|excavat|remaining|rest of|end phase|end of (?:this|the) turn)\b/i.test(object + ' ' + effect.condition) || !((DESCRIBE_SOURCES.field(returnSource) || /^\s*that opponent's (?:card|monster)\b/i.test(returnSource) || !/\b(?:gy|graveyard|banish\w*|hand|deck)\b/i.test(returnSource) && /\b(?:monsters?|cards?|spells?|traps?|targets?)\b/i.test(returnSource)) && (!DESCRIBE_SOURCES.gy(returnSource) || /controls (?:and|or)[^]*\b(?:in|from) (?:their|your|the) (?:gy|graveyard)/i.test(returnSource)) && !DESCRIBE_SOURCES.banished(returnSource) && (!DESCRIBE_SOURCES.extra(returnSource) || /pendulum zone|you control|your field/i.test(returnSource)) || to === 'deck' && /\b(?:your opponent's|their) hand\b/i.test(object)))) continue;
+        if (verb === 'return' && (!to || self || !object || /\b(?:fusion materials?|the above cards|excavat|remaining|rest of|end phase|end of (?:this|the) turn)\b/i.test(object + ' ' + effect.condition) || !((DESCRIBE_SOURCES.field(returnSource) || /your opponent's (?:attack|defense) position monsters/i.test(returnSource) || /^\s*that opponent's (?:card|monster)\b/i.test(returnSource) || !/\b(?:gy|graveyard|banish\w*|hand|deck)\b/i.test(returnSource) && /\b(?:monsters?|cards?|spells?|traps?|targets?)\b/i.test(returnSource)) && (!DESCRIBE_SOURCES.gy(returnSource) || /controls (?:and|or)[^]*\b(?:in|from) (?:their|your|the) (?:gy|graveyard)/i.test(returnSource)) && !DESCRIBE_SOURCES.banished(returnSource) && (!DESCRIBE_SOURCES.extra(returnSource) || /pendulum zone|you control|your field/i.test(returnSource)) || to === 'deck' && /\b(?:your opponent's|their) hand\b/i.test(object)))) {
+          // A GY return excluded from field bounce/spin is still an action for GY hate.
+          if (!to || self || !describeGyOwner(returnSource)) continue;
+          verb = 'gyReturn';
+        }
         if (verb === 'summon' && !/^special|^ritual/.test(word)) continue;
         // A self-revival takes its source from its own condition (Zephyros), not a later material cost.
         const sourceObject = object.replace(/\bwith (?:a different|the same) name\b[^]*$/i, '');
@@ -1111,10 +1204,23 @@
         const unknown = pronoun && !antecedent || /^\s*it instead\b/i.test(tail);
         // An unknown "it" still has the side its own words say ("destroy that monster you control").
         if (!owner && (!unknown || /\b(?:you|they|your opponent) (?:currently )?controls?\b|\bopponent's\b/i.test(tail))) owner = describeOwner(verb, self ? 'this card' : object || tail, before, clause);
-        list.push({ verb, self, phrase, any, to, where, clause, index: i, effect, object, owner, targets, cost, all, unknown });
+        const position = effect.text.indexOf(clause) + match.index;
+        list.push({ verb, self, phrase, any, to, where, clause, index: i, position, effect, object, owner, targets, cost, all, unknown });
+      }
+      // GY hate (user, 2026-11-18) includes an ongoing replacement of a trip to the GY with banishment.
+      if (/\b(?:cards?|monsters?) (?:that (?:is|are|would be) )?sent to the (?:gy|graveyard) (?:is|are|will be) banished instead\b/i.test(clause))
+        list.push({ verb: 'gyReplacement', where: clause, clause, effect, owner: describeOwner('banish', clause, '', clause) });
+      if (/\bactivat(?:es?|ed) (?:in|from)\b[^;:.]{0,60}\b(?:is|are) negated\b/i.test(clause)) {
+        const owner = describeGyOwner(clause);
+        if (owner) list.push({ verb: 'gyNegate', where: clause, clause, effect, owner });
       }
       // Passive activation negation (Light and Darkness Dragon) reads the same event as the active wording.
       if (/\b(?:activation|effects?) (?:is|are) negated\b/i.test(clause)) {
+        // "Its/their effects are negated" refers back to the monster chosen by this effect (Called by, Forbidden Droplet).
+        if (/\b(?:its|their) effects are negated\b/i.test(clause) && !/\b(?:special|ritual) summon\b/i.test(effect.text)) {
+          const target = effect.text.match(/\b(target|choose) ([^;:.]{1,110}?\bmonsters?\b[^;:,.]{0,70})/i);
+          if (target) list.push({ verb: 'negateMonster', where: target[2], clause, effect, owner: describeOwner('negate', target[2], '', clause), targets: /^target$/i.test(target[1]) });
+        }
         const passive = clause.match(/\b(?:that|the|its) activation is negated\b/i);
         const event = effect.text.match(/\bwhen ([^:;]*?activat[^:;]*)/i)?.[1];
         const kinds = event && ['Spell', 'Trap', 'Monster'].filter(kind => new RegExp('\\b' + kind + 's?\\b', 'i').test(event));
@@ -1140,6 +1246,7 @@
     for (const concept of DESCRIBE_CONCEPTS) add(concept.words, { kind: 'concept', concept, label: concept.label });
     add(['monster', 'mon', 'mons'], { kind: 'kind', value: ['Monster'], label: 'Monster' });
     add(['spell', 'spell card', 'magic'], { kind: 'kind', value: ['Spell'], label: 'Spell' });
+    add(['spell activation', 'spell card activation', 'activation of a spell', 'activation of a spell card'], { kind: 'kind', value: ['Spell'], label: 'Spell activation' });
     add(['trap', 'trap card'], { kind: 'kind', value: ['Trap'], label: 'Trap' });
     add(['spell/trap', 'spell trap', 'spells traps', 'spell or trap', 's/t', 'backrow'], { kind: 'kind', value: ['Spell', 'Trap'], label: 'Spell/Trap' });
     for (const attribute of ATTRIBUTES) add(attribute, { kind: 'attributes', value: attribute, label: attribute });
@@ -1204,6 +1311,8 @@
     add(['or', 'or else', 'and or'], { kind: 'or' });
     // Archetypes: the quoted names card texts use as one ('"Branded" Spell'), last: a word above means what it says there.
     for (const [key, label] of archetypeIndex.used) add(key, { kind: 'archetype', value: key, label: `“${label}”` });
+    // A concept word that is also an archetype ("kaiju") keeps the archetype for readDescribe.
+    for (const concept of DESCRIBE_CONCEPTS) if (concept.archetypeWord) { const label = new Map(archetypeIndex.used).get(concept.archetypeWord); map.get(describeKey(concept.archetypeWord)).archetype = label ? { kind: 'archetype', value: concept.archetypeWord, label: `“${label}”` } : null; }
     const names = new Map();
     for (const card of cards) { if (card?.name && !card.rush) { const key = describeKey(card.name); if (!names.has(key)) names.set(key, card); } yield* fetchCheckpoint(); }
     const singles = [...map].filter(([key, entry]) => !key.includes(' ') && key.length >= 4 && !['filler', 'archetype', 'that'].includes(entry.kind)).map(([key]) => key);
@@ -1239,6 +1348,12 @@
       if (!(' ' + name).includes(' ' + key)) continue;
       const score = ((' ' + name + ' ').includes(' ' + key + ' ') ? 0 : 2000) + (name.startsWith(key) ? 0 : 1000) + name.length;
       if (!best || score < best.score) best = { score, card };
+    }
+    // A lone prefix shared by different words needs more evidence. A unique whole
+    // name-word (e.g. Phara) remains a supported short reference.
+    if (words.length === 1 && best && !(' ' + describeKey(best.card.name) + ' ').includes(' ' + key + ' ')) {
+      const candidates = new Set([...vocab.names.keys()].flatMap(name => name.split(' ').filter(word => word.startsWith(key))));
+      if (candidates.size > 1) return null;
     }
     return best?.card || null;
   }
@@ -1318,21 +1433,665 @@
       return word + ' '.repeat(match.length - word.length);
     });
   }
-  function readDescribe(raw) {
-    const conditions = [], places = new Map(), vocab = describeWords(), text = describeLocations(describeConditions(normalize(raw).replace(/[“”]/g, '"'), conditions), places), self = describeGroup(), parts = [], chips = [];
+  // Damage sent back, in a sentence ("when you would take damage, inflict it to your opponent", "your opponent takes the damage
+  // instead of you"): read as "reflect damage". Same length, so the chip still covers the player's own words.
+  const REFLECT_SAID = [/\b(?:(?:when|whenever|if)\s+)?(?:you|i)\s+(?:would\s+)?take\s+(?:(?:any|the)\s+)?(?:(?:battle|effect)\s+)?damages?\b[^;.]*?\b(?:inflict|opponent)\b[^;.]*/,
+    /\b(?:your\s+|the\s+)?opponent\s+takes?\s+(?:(?:the|any|all|your|my|that|both)\s+)*(?:(?:battle|effect)(?:\s+(?:or|and)\s+(?:battle|effect))?\s+)?(?:damages?|it|them)\s+(?:(?:that\s+)?(?:you|i)\s+would(?:\s+have)?\s+take(?:n)?(?:\s+instead)?|instead(?:\s+of\s+(?:you|me))?)/,
+    /\binflicts?\s+(?:(?:the|any|all|that)\s+)*(?:(?:battle|effect)\s+)?damages?\s+(?:(?:that\s+)?(?:you|i)\s+(?:would\s+)?(?:take|took)|taken|back)\s+(?:back\s+)?(?:to|on|through)\s+(?:your\s+|the\s+)?opponent/];
+  function describeReflect(text) {
+    for (const said of REFLECT_SAID) {
+      const m = said.exec(text); if (!m) continue;
+      const battle = /\bbattle\b/.test(m[0]), effect = /\beffect\b/.test(m[0]), start = `reflect ${battle === effect ? '' : battle ? 'battle ' : 'effect '}`;
+      return text.slice(0, m.index) + start + ' '.repeat(Math.max(0, m[0].length - start.length - 6)) + 'damage' + text.slice(m.index + m[0].length);
+    }
+    return text;
+  }
+  // Player wording and printed wording share the same local retrieval vocabulary. Phrases
+  // represent one piece of evidence (e.g. "their hand"), independent of the card's name.
+  const describeAliases = [
+    [/\b(?:straight|directly) to (?:my |the )?hand\b/g, 'to hand'],
+    [/\b(?:your opponent(?:'s)?|opponents?|their|they|theirs|enemy)\b/g, 'opponent'],
+    [/\b(?:graveyards?|graves?|dead)\b/g, 'gy'],
+    [/\b(?:life points?|life)\b/g, 'lp'], [/\b(?:vanillas?)\b/g, 'normal monster'],
+    [/\b(?:dudes?|guys?|bodies|front row|mons?)\b/g, 'monster'],
+    [/\bdinos?\b/g, 'dinosaur'], [/\bbirds?\b/g, 'winged beast'], [/\bmages?\b/g, 'spellcaster'],
+    [/\bpends?\b/g, 'pendulum'], [/\bmats?\b/g, 'material'], [/\bpoly\b/g, 'polymerization'],
+    [/\b(?:backrow|spell\s*(?:\/|or|and)\s*trap)\b/g, 'spell trap'],
+    [/\b(?:destruction|pops?|popped|popping|destroyed|destroys|destroying)\b/g, 'destroy'],
+    [/\b(?:pitch(?:es|ing)?|ditch(?:es|ing)?|toss(?:es|ing)?|discards?|discarded|discarding)\b/g, 'discard'],
+    [/\b(?:grabs?|fetch(?:es)?|tutors?|search(?:er|es)?|adds?|adding)\b/g, 'add'],
+    [/\b(?:tuck|put|puts|placing|placed)\b/g, 'place'],
+    [/\b(?:spin|shuffles?|shuffled|shuffling)\b/g, 'shuffle'],
+    [/\b(?:bounce|returns?|returning)\b/g, 'return'],
+    [/\b(?:sac|sacrifice|eats?|tributes?|tributing)\b/g, 'tribute'],
+    [/\b(?:blank(?:s)?|stops?|switches off|turn off|negation|negates?|negated)\b/g, 'negate'],
+    [/\b(?:banishes|banished|banishing)\b/g, 'banish'],
+    [/\b(?:mill|dump(?:ed)?|sends?|sent)\b/g, 'send'], [/\b(?:yoink|steal|takes? control)\b/g, 'take control'],
+    [/\b(?:drops?|brings? (?:itself )?out|revive|revives|extender)\b/g, 'special summon'],
+    [/\b(?:solemn|summon negate)\b/g, 'negate summon'], [/\b(?:handtrap)\b/g, 'hand trap'],
+    [/\b(?:once per|once during (?:each|every))\b/g, 'once per'],
+    [/\b(?:either player.s|either grave|either gy)\b/g, 'either gy'],
+    [/\b(?:lp gain|gains?)\b/g, 'gain'], [/\b(?:hold|holds)\b/g, 'hand'],
+
+    [/\b(?:atk)\b/g, 'attack'], [/\b(?:def|defence)\b/g, 'defense'],
+    [/\b(?:flipped|flips)\b/g, 'flip'], [/\b(?:detaching|detaches)\b/g, 'detach'],
+    [/\b(?:drawing|draws)\b/g, 'draw'], [/\b(?:summons|summoned|summoning)\b/g, 'summon'],
+    [/\b(?:swing|swings)\b/g, 'declare attack'],
+    [/\b(?:burn|inflicts?)\b/g, 'damage'], [/\b(?:costs?|paying|paid)\b/g, 'pay'],
+    [/\b(?:counts as|name becomes)\b/g, 'name becomes'], [/\b(?:on legs)\b/g, 'monster'],
+    [/\b(?:opponent controls|opponent control|opponent.s field)\b/g, 'opponent field'],
+    [/\b(?:same original name|same name)\b/g, 'same name'],
+    [/\b(?:declares an? (direct )?attack)\b/g, 'declare $1attack'],
+    [/\b(?:attacking position)\b/g, 'attack position'], [/\b(?:face[- ]down)\b/g, 'facedown'],
+    [/\b(?:face[- ]up)\b/g, 'faceup'], [/\b(?:battle position)\b/g, 'position'],
+    [/\b(?:cannot|can't|cant)\b/g, 'cannot'], [/\b(?:(?:one|1) shot|once while)\b/g, 'once while'],
+    [/\b(?:little|small)\b/g, 'low'], [/\b(?:both players|each player|both of us|we both)\b/g, 'bothplayer'],
+    [/\b(?:no attack)\b/g, '0 attack'], [/\b(?:zero|0|no) (battle )?damage\b/g, 'no $1damage'],
+    [/\b(?:from (?:the |your |my )?extra deck)\b/g, 'from extra deck'],
+    [/\b(?:clear|wipe|nuke)\b/g, 'destroy all'], [/\b(?:flips? up)\b/g, 'flip'],
+    [/\b(?:high level)\b/g, 'level higher'], [/\b(?:different names?|different)\b/g, 'different'],
+    [/\b(?:scale[s]?|pend(?:ulum)? zone[s]?)\b/g, 'scale'],
+    [/\b(?:piercing battle damage|piercing damage)\b/g, 'piercing'], [/\btwice as hard\b/g, 'double'],
+    [/\b(?:look at|see) (?:opponent|their) hand\b/g, 'look opponent hand'],
+    [/\b(?:activates?|activated|activation)\b/g, 'activate'],
+    [/\b(?:board|boards)\b/g, 'field'], [/\b(?:stars?)\b/g, 'level'],
+
+  ];
+  const describeNumberWords = 'zero one two three four five six seven eight nine ten eleven twelve'.split(' ');
+  function playerNumbers(text) {
+    return text.replace(/\b(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)s?\b/g, s => String(describeNumberWords.indexOf(s.replace(/s$/, ''))))
+      .replace(/\b(?:a grand|a thousand)\b/g, '1000').replace(/\b(\d+(?:\.\d+)?)\s*(thousand|hundred|k)\b/g, (_, n, unit) => String(Number(n) * (unit === 'hundred' ? 100 : 1000)));
+  }
+  const playerStop = new Set(('a an the of to from into or and in on if when for with at by then your my me i is be are was it that this those them its you can only as s card cards each during until end turn that which what whenever any effect effects may has gets get got just but their own using use while per out so we they us would have being does after before also something need than do make makes as n off there where about maybe around exactly first up some think old like').split(' '));
+  const playerSingular = new Map('monster spell trap player material dragon water machine hand deck target guy tribute level'.split(' ').map(word => [word + 's', word]));
+  // Skip a group only if none of its rules can start it. Replacements still run in order.
+  const playerAliasGroups = [];
+  for (let i = 0; i < describeAliases.length; i += 8) {
+    const aliases = describeAliases.slice(i, i + 8);
+    playerAliasGroups.push([new RegExp(aliases.map(([pattern]) => '(?:' + pattern.source + ')').join('|')), aliases]);
+  }
+  function playerTerms(input) {
+    let line = input.toLowerCase().replace(/[’‘]/g, "'").replace(/\(s\)/g, 's');
+    for (const [any, aliases] of playerAliasGroups) {
+      if (any.test(line)) for (const [pattern, value] of aliases) if (pattern.test(line)) line = line.replace(pattern, value);
+    }
+    const tokens = [];
+    for (const word of line.match(/[a-z0-9]+/g) || []) {
+      const token = playerSingular.get(word) || word;
+      if (!playerStop.has(token)) tokens.push(token);
+    }
+    return tokens;
+  }
+  function playerFeatures(tokens, visit) {
+    for (let i = 0; i < tokens.length; i++) {
+      const word = tokens[i];
+      visit(word, 1);
+      if (i) visit(tokens[i - 1] + ' ' + word, 1.6);
+    }
+  }
+  // Match relations that use different word order on a card and in a question. Each
+  // pair can apply to any printed clause. Their postings also carry the proof span.
+  const playerRelations = [
+    ['send from Deck to GY', /\b(?:dump|foolish)\b/, /\bsend \d+ [^.;]*from your (?:main )?deck to the (?:gy|graveyard)/i],
+    ['either GY', /\beither (?:grave|gy)/, /\bin (?:either (?:player.s )?gy|the gy\(s\))/i],
+    ['Normal Summon a monster', /\b(?:i|you) normal\b/, /when you normal summon/i],
+    ['summons itself from hand', /\bextender|drops? (?:for|when)/, /special summon this card (?:\(from your hand\)|from your hand)/i],
+    ['discard another monster', /\b(?:pitch|ditch|discard)\w* (?:another|an? other)\b/, /discarding \d+ other [^.;]*monster/i],
+    ['choose the lowest ATK', /lowest (?:atk|attack)/, /lowest atk/i],
+    ['changes control', /give .* (?:and|to) take|switch(?:es)? control/, /switch(?:es)? control/i],
+    ['cannot Special Summon', /can.t special summon at all|neither player can special summon/, /neither player can special summon/i],
+    ['by battle this turn', /destroyed in battle.*this turn/, /cannot be destroyed by battle this turn/i],
+    ['mass position change', /(?:everybody|everything|all).*to defen[cs]e/, /change all [^.;]*to defense position/i],
+    ['same card type', /matching monster|same card type/, /with the same card type/i],
+    ['monster effects with the same name', /(?:blank|negate).*same name/, /(?:effects|monsters)[^.;]*same original name/i],
+    ['both Pendulum Zones', /(?:both scales|both pendulum zones)/, /each player.s pendulum zones/i],
+    ['flip effect', /\bflip(?:s|ped)?\b/, /\bflip:|flipped face-up/i],
+    ['opposing attack', /\b(?:they swing|their attackers|they attack)\b/, /opponent.s monster declares (?:an?|a direct) attack/i],
+    ['equal field size', /\b(?:even|same number.*field)\b/, /control the same number/i],
+    ['bottom of Deck', /\b(?:bottom|tuck)\b/, /bottom of (?:the|your|their) deck/i],
+    ['top of Deck', /\b(?:on top|next draw)\b/, /(?:on|to) (?:the )?top of (?:the|your|their) deck/i],
+    ['Fusion Material from either field', /\b(?:their|opponent).*(?:fusion mat|as material.*fusion)/, /fusion summon[^.;]*using monsters from either field/i],
+    ['only opponent controls a monster', /only (?:they|your opponent) (?:have|controls?)/, /only your opponent controls a monster|opponent controls a monster and you control no monsters/i],
+    ['more opposing monsters', /(?:more (?:dudes|guys|monsters) than|they (?:have|got) more)/, /opponent controls more monsters than you do/i],
+    ['activate from hand', /(?:trap|fire|play|activate).*from (?:my )?hand|(?:trap|play).*outta my hand|empty field|no cards out/, /you can activate this card from your hand/i],
+    ['both players', /both players|each player|both of us|we both|both discard/, /both players|each player/i],
+    ['trigger on Summon', /(?:when|on) (?:normal |special )?summon/, /(?:if|when) this card is (?:normal|special|flip)(?: or (?:special|normal|flip))? summoned/i],
+    ['negate a search', /(?:stop|negate).*search|(?:hand trap|stop).*deck/, /add a card from the deck to the hand/i],
+    ['half LP', /half (?:my |your )?(?:life|lp)/, /pay half your (?:lp|life points)/i],
+    ['banished instead', /banish(?:ed)?.*instead|(?:headed|would go).*grave/, /(?:gy|graveyard) (?:is|are) banished instead/i],
+    ['add from Deck', /\b(?:tutor|search(?:er)?|fetch|grabs?)\b|(?:get|find|pull).*(?:spell or trap|poly)/, /\badd\b[^.;]*\bdeck to (?:your|the) hand/i],
+    ['add from GY', /recursion|get .*back|back to hand/, /(?:gy|graveyard)[^.:]*[;,] (?:you can )?add|add [^.]*from your (?:gy|graveyard) to your hand/i],
+    ['discard this card', /(?:pitch|ditch|discard)(?:ing)? this\b/, /\bdiscard this card\b/i],
+    ['Special Summon from GY', /revive|(?:bring|get|gimme|brings).*(?:dead|tuner).*back|dead .*back/, /(?:gy|graveyard)[^.:]*; special summon|special summon[^.;]*(?:from (?:either|your|the) (?:gy|graveyard))|in your gy:[^.]*(?:special summon)/i],
+    ['both hands', /(?:whole hands?|toss our hands|both discard)/, /both players discard as many cards|discard your entire hand/i],
+    ['on destruction', /(?:gets|when).*destroyed|dies in battle/, /(?:when|if) this card is destroyed/i],
+    ['battle destruction', /dies in battle|destroyed (?:in|by) battle/, /destroyed by battle/i],
+    ['face-down', /face[- ]down|flip .* down/, /face-down/i],
+    ['opponent’s Main Phase', /(?:their|opponent.s) main(?: phase)?/, /opponent's main phase/i],
+    ['cannot respond', /can.t (?:chain|respond)|cannot respond/, /cannot activate [^.]*in response/i],
+    ['attack as LP', /gain .*attack|gain .*atk/, /gain (?:lp|life points) equal to [^.]*atk/i],
+    ['on spell activation', /play a spell|spell.*activated/, /(?:each time|when|if) a spell card is activated/i],
+    ['restrict attacks', /attacks impossible|cannot declare an attack/, /cannot declare an attack/i],
+    ['once while face-up', /(?:one|1) shot|once while face[- ]up/, /once while face-up/i],
+    ['negate monster effects', /blank(?:s)? (?:a |their )?(?:guy|monster)|monster negate|negate a monster.s effects/, /negate (?:its|the|their) effects|monster.s effects are negated/i],
+    ['replace destruction', /instead of getting popped|prevent .*destroyed|protection from a (?:board )?wipe|keep .*getting popped/, /would be destroyed[^.]*instead/i],
+    ['attack restriction', /turn off traps|negate all trap/, /negate all trap effects/i],
+    ['cannot change position', /locks? .*position|cannot change .*position/, /cannot change (?:its|their) battle positions?/i],
+    ['double piercing', /pierc.*(?:twice|double)|double pierc/, /double piercing/i],
+    ['tribute opposing monster', /kaiju|tribute their monster|by tributing just/, /(?:by tributing [^.]*they control|tributes from either side|tribute 1 monster your opponent controls)/i],
+    ['hand to top of Deck', /from hand on top|from hand.*top of/, /from your hand on (?:the )?top of the deck/i],
+    ['attach as material', /attach.*material|absorbs? spells?/, /attach [^.;]*as material/i],
+    ['hand and field count', /(?:control and hold|hold and control)/, /each card in their hand and for each card they control/i],
+    ['same amount reflected', /battle damage i would|battle damage .*taken/, /opponent takes any battle damage you would have taken/i],
+  ];
+  let playerCatalog;
+  const currentDescribeCatalog = entry => entry && entry.cards === window.Cards && entry.size === window.Cards?.length &&
+    entry.version === window.cards_fingerprint;
+  const playerIndex = () => currentDescribeCatalog(playerCatalog) ? playerCatalog : null;
+  const playerClauses = card => [card.card_type === 'Monster' && card.monster_color === 'Normal' ? '' : card.effect, card.pendulum_effect]
+    .filter(Boolean).join('\n').split(/(?<=[.!?])\s+|[\n●]+/).map(s => s.trim()).filter(Boolean);
+  const PLAYER_FRAGMENT = 0, PLAYER_CLAUSE = 1, PLAYER_NAME = 2, PLAYER_METADATA = 3;
+  const playerPostingWeight = kind => kind === PLAYER_NAME ? 1.15 : kind === PLAYER_METADATA ? 1.4 : 1;
+  function* playerCatalogTask() {
+    const cards = window.Cards || [], version = window.cards_fingerprint, size = cards.length;
+    const ready = playerIndex();
+    if (ready) return ready;
+    const docs = new Map(), termIds = new Map(), normalized = new Map(), lists = [];
+    // Each card's span range starts with its name and metadata, then its effect text.
+    // Span IDs address both the printed proof and its range of normalized token IDs.
+    const lengths = new Uint32Array(size), spanStarts = new Uint32Array(size + 1);
+    const tokens = [], tokenStarts = [], proofs = [], spanKinds = [];
+    const termId = term => {
+      let id = termIds.get(term);
+      if (id === undefined) {
+        id = lists.length;
+        termIds.set(term, id);
+        lists.push([]);
+      }
+      return id;
+    };
+    const wordsFor = text => {
+      let words = normalized.get(text);
+      if (words === undefined) {
+        words = playerTerms(text).map(termId);
+        if (normalized.size < 16000) normalized.set(text, words);
+      }
+      return words;
+    };
+    let postingLength = 0;
+    for (let doc = 0; doc < size; doc++) {
+      const card = cards[doc];
+      spanStarts[doc] = proofs.length;
+      if (card?.name && !card.custom && !card.rush && card.hidden != 1 && card.card_type !== 'Skill') {
+        const clauses = playerClauses(card);
+        const meta = [card.card_type, card.monster_color, card.type, card.ability, card.attribute, card.pendulum ? 'Pendulum' : ''].filter(Boolean).join(' ');
+        docs.set(card, doc);
+        lengths[doc] = clauses.join(' ').length;
+        // Each posting stores a card position and the ID of its best proof span.
+        const add = (id, source, weight) => {
+          const list = lists[id];
+          const last = list.length - 2;
+          if (last < 0 || list[last] !== doc) {
+            list.push(doc, source);
+            postingLength += 2;
+          } else {
+            const previous = list[last + 1], previousWeight = playerPostingWeight(spanKinds[previous]);
+            if (weight > previousWeight || weight === previousWeight && proofs[source].length < proofs[previous].length) list[last + 1] = source;
+          }
+        };
+        const addSpan = (text, kind, proof, searchable = true) => {
+          const source = proofs.length;
+          proofs.push(proof);
+          spanKinds.push(kind);
+          tokenStarts.push(tokens.length);
+          if (searchable) {
+            const weight = playerPostingWeight(kind);
+            for (const id of wordsFor(text)) {
+              tokens.push(id);
+              add(id, source, weight);
+            }
+          }
+          return source;
+        };
+        addSpan(card.name, PLAYER_NAME, '');
+        addSpan(meta, PLAYER_METADATA, '');
+        for (const clause of clauses) {
+          const full = addSpan(clause, PLAYER_CLAUSE, clause);
+          const fragments = playerFragments(clause);
+          // A lone trimmed fragment can be a relation proof without adding word matches.
+          const fragmentSources = fragments.map(proof => proof === clause ? full : addSpan(proof, PLAYER_FRAGMENT, proof, fragments.length > 1));
+          for (const [key, , pattern] of playerRelations) if (pattern.test(clause)) {
+            let shortest;
+            for (const source of fragmentSources) if ((shortest === undefined || proofs[source].length < proofs[shortest].length)
+              && pattern.test(proofs[source])) shortest = source;
+            add(termId('@' + key), shortest ?? full, 1);
+          }
+        }
+      }
+      yield* fetchCheckpoint();
+    }
+    spanStarts[size] = proofs.length;
+    tokenStarts.push(tokens.length);
+    const postings = new Uint32Array(postingLength), postingStarts = new Uint32Array(lists.length + 1);
+    for (let id = 0; id < lists.length; id++) {
+      const list = lists[id], at = postingStarts[id];
+      postings.set(list, at);
+      postingStarts[id + 1] = at + list.length;
+      yield* fetchCheckpoint();
+    }
+    const TokenArray = termIds.size <= 65536 ? Uint16Array : Uint32Array;
+    return playerCatalog = { cards, size, version, docs, termIds, postingStarts, postings, pairs: new Map(), lengths, spanStarts,
+      proofs, spanKinds: Uint8Array.from(spanKinds), tokens: TokenArray.from(tokens), tokenStarts: Uint32Array.from(tokenStarts) };
+  }
+  const playerFragments = clause => clause.split(/[:;]|,\s*(?:then|also)\s+/i).map(s => s.trim()).filter(Boolean);
+  function playerPostings(index, id) {
+    return index.postings.subarray(index.postingStarts[id], index.postingStarts[id + 1]);
+  }
+  function playerSpanHasPair(index, source, first, second) {
+    const { tokens, tokenStarts } = index, end = tokenStarts[source + 1];
+    for (let at = tokenStarts[source] + 1; at < end; at++) if (tokens[at - 1] === first && tokens[at] === second) return true;
+    return false;
+  }
+  // Index words and relations ahead of time. Adjacent pairs can be read from the
+  // shorter of their two word lists, avoiding postings for every pair in the catalog.
+  function* playerPostingsTask(index, term) {
+    if (term.startsWith('@') || !term.includes(' ')) {
+      const id = index.termIds.get(term);
+      return id === undefined ? [] : playerPostings(index, id);
+    }
+    if (index.pairs.has(term)) return index.pairs.get(term);
+    const [first, second] = term.split(' ').map(word => index.termIds.get(word));
+    if (first === undefined || second === undefined) return [];
+    const a = playerPostings(index, first), b = playerPostings(index, second);
+    const candidates = a.length < b.length ? a : b, matches = [];
+    const { spanStarts, proofs } = index;
+    for (let i = 0; i < candidates.length; i += 2) {
+      yield* fetchCheckpoint();
+      const doc = candidates[i], name = spanStarts[doc], meta = name + 1;
+      let source;
+      if (playerSpanHasPair(index, meta, first, second)) source = meta;
+      else if (playerSpanHasPair(index, name, first, second)) source = name;
+      else {
+        for (let at = meta + 1; at < spanStarts[doc + 1]; at++) {
+          if ((source === undefined || proofs[at].length < proofs[source].length) && playerSpanHasPair(index, at, first, second)) source = at;
+        }
+        if (source === undefined) continue;
+      }
+      matches.push(doc, source);
+    }
+    const postings = Uint32Array.from(matches);
+    index.pairs.set(term, postings);
+    if (index.pairs.size > 48) index.pairs.delete(index.pairs.keys().next().value);
+    return postings;
+  }
+
+  // Spell correction works on a word within a phrase. Completed keywords and names
+  // win over a near neighbour; tiny units such as LP, GY and ATK stay literal.
+  function* playerSpellingsTask(vocab) {
+    if (vocab.spellings) return vocab.spellings;
+    const keys = new Set([...vocab.map.keys()].flatMap(k => k.split(' ')));
+    const known = new Set('lower higher above below less more most least sent look dies normal special straight till mats pends pend hold pump pull blank shot put back grave same chose chosen field little free even level while gain scale pitch toss home turns protect gets swings'.split(' '));
+    const names = new Set(), namePairs = new Set();
+    for (const name of vocab.names.keys()) {
+      const words = name.split(' ');
+      names.add(words[0]);
+      for (let i = 1; i < words.length; i++) {
+        names.add(words[i]);
+        namePairs.add(words[i - 1] + ' ' + words[i]);
+      }
+      yield* fetchCheckpoint();
+    }
+    return vocab.spellings = { keys, names, known, namePairs };
+  }
+  function playerSpelling(raw, vocab) {
+    const { keys, names, known, namePairs } = vocab.spellings || labDrain(playerSpellingsTask(vocab)), changes = [];
+    const text = raw.toLowerCase().replace(/"[^"]*"|[a-z]+(?:\x27[a-z]+)?/g, (word, at) => {
+      if (word.startsWith('"') || word.length < 4 || known.has(word) || keys.has(word) || names.has(word) || describeLookup(vocab, word) || playerStop.has(word)) return word;
+      // Prefer the neighbour that completes a phrase with the adjacent word.
+      const prev = raw.slice(0, at).trimEnd().toLowerCase().split(/\s+/).pop();
+      const next = raw.slice(at + word.length).trimStart().toLowerCase().split(/\s+/)[0];
+      const options = [...keys].filter(k => k.length >= 4 && oneEdit(word, k));
+      // Permit a name correction only when the adjacent word corroborates it.
+      if (!options.length && word.length >= 5 && (next?.length >= 4 || prev?.length >= 4)) {
+        const near = token => [...names].filter(k => k === token || oneEdit(token, k));
+        const before = prev ? near(prev) : [], after = next ? near(next) : [];
+        const paired = near(word).filter(k => before.some(v => namePairs.has(v + ' ' + k)) || after.some(v => namePairs.has(k + ' ' + v)));
+        if (paired.length === 1) options.push(paired[0]);
+      }
+      if (!options.length && word.length >= 6) {
+        for (let i = 0; i < word.length - 1; i++) {
+          const swapped = word.slice(0, i) + word[i + 1] + word[i] + word.slice(i + 2);
+          for (const k of vocab.singles) if (oneEdit(swapped, k) && !options.includes(k)) options.push(k);
+        }
+        if (options.length !== 1) options.length = 0;
+      }
+      const replacement = options.find(k => vocab.map.has(prev + ' ' + k) || vocab.map.has(k + ' ' + next)) || options[0];
+      if (!replacement) return word;
+      changes.push([word, replacement]); return replacement;
+    });
+    return { text, changes };
+  }
+  // Keep fully understood structured descriptions on their exact object/owner reader.
+  // The additional evidence reader handles conversational constructions, remembered
+  // numbers and compound misspellings. Whole catalog names are resolved before here.
+  const PLAYER_LANGUAGE = /\b(?:straight|pitch\w*|blank\w*|guys?|dudes?|bodies|tuck|swing|grand|dinos?|birds?|vanillas?|pends?|mats|yoink|dead|drops?|costs|deck full|grave only|once per (?:chain|turn)|by discarding|up to level|no attack|for when|for each|high level|low level|big attack)\b/i;
+  const numericLanguage = /\b(?:zero|two|three|four|five|six|seven|eight|nine|ten|hundred|thousand|\d+\s*k|(?:pay|costs?|draw|discard|banish|detach)\s+(?:one|\d+)|\d+\s*(?:-|to)\s*\d+)\b/i;
+  const playerUnit = /\b\d+\s*(?:lp|damage|life points?)\b|\bonce-per-(?:chain|turn)\b/i;
+  const playerStats = { attack: 'atk', atk: 'atk', def: 'def', defense: 'def', defence: 'def', stars: 'level', star: 'level', level: 'level', rank: 'rank', link: 'link', scale: 'scale' };
+  function playerQuery(raw, vocab, entries) {
+    const speech = playerSpelling(raw, vocab);
+    const words = raw.trim().split(/\s+/), unknown = entries.filter(e => e.kind === 'word');
+    const conversational = words.length >= 6 && unknown.length && !/["“”]/.test(raw);
+    const construction = /\b(?:get (?:a|an)|either grave|then get|in battle|search .*not from|pitch .* for)\b/i.test(raw);
+    if (!playerUnit.test(raw) && !construction && !conversational && !PLAYER_LANGUAGE.test(raw) && !numericLanguage.test(raw) && !(speech.changes.length && words.length >= 4)) return null;
+    const text = playerNumbers(speech.text).replace(/\bbetween (\d+) and (\d+)\b/g, '$1 to $2').replace(/[–—]/g, '-');
+    const constraints = [], objectBounds = [], terms = new Map(), chips = [];
+    const chip = (label, fragment) => {
+      let start = raw.toLowerCase().indexOf(fragment.toLowerCase()), end = start + fragment.length;
+      if (start < 0) {
+        // Number words may shrink ("two thousand" → "2000"). Recover the span in
+        // the original input so clicking × removes exactly what the chip read.
+        const words = [...raw.matchAll(/\S+/g)];
+        for (let i = 0; i < words.length && start < 0; i++) for (let j = i; j < words.length; j++) {
+          const stop = words[j].index + words[j][0].length;
+          const source = raw.slice(words[i].index, stop).toLowerCase();
+          const fixed = speech.changes.reduce((s, [a, b]) => s.replace(a, b), source);
+          if (playerNumbers(fixed).replace(/[?,.!]+$/, '') === fragment.replace(/[?,.!]+$/, '')) { start = words[i].index; end = stop; break; }
+        }
+      }
+      chips.push({ label, ranges: start < 0 ? [] : [[start, end]], title: '' });
+    };
+    let lexical = text;
+    // Bounds on the thing an effect searches or discards belong to its object.
+    const objectStat = at => /\b(?:search(?:er)?|tutor|discard|ditch|draw power|add|fetch)\b/.test(text.slice(0, at));
+    const stat = '(attack|atk|defense|defence|def|stars?|level|rank|link|scale)';
+    const cmp = '(?:at most|at least|up to|more than|less than|under|over|below|above|>=|<=|>|<)';
+    const unitFirst = new RegExp('\\b' + stat + '\\s+(' + cmp + '\\s*)?(\\d+)(?:\\s*(?:to|-)\\s*(\\d+))?(?:\\s+(or (?:more|higher|less|lower)))?', 'g');
+    const valueFirst = new RegExp('(?:(' + cmp + ')\\s+)?\\b(\\d+)(?:\\s*(?:or|to|-)\\s*(\\d+))?\\s+' + stat + '\\b(?:\\s+(or (?:more|higher|less|lower)))?', 'g');
+    const spans = [];
+    function bound(m, unit, a, b, how) {
+      if (spans.some(([lo, hi]) => m.index < hi && m.index + m[0].length > lo)) return;
+      const key = playerStats[unit], prefix = text.slice(0, m.index), soft = /\b(?:about|maybe|around|roughly)\s*$/.test(prefix);
+      // "loses 500 ATK" and "Level 8 as cost" are printed effect values.
+      if (/\b(?:loses?|gains?|detach)\s*$/.test(prefix)) return;
+      const relation = how?.trim() || prefix.match(/\b(up to|at least|at most)\s*$/)?.[1];
+      const range = b ? [a, b] : statBound(a, relation === 'up to' ? 'at most' : relation);
+      if (objectStat(m.index)) objectBounds.push({ key, range, soft });
+      else constraints.push({ key, range, soft });
+      if (!objectStat(m.index)) spans.push([m.index, m.index + m[0].length]);
+      chip((soft ? '≈ ' : '') + STAT_LABELS[key] + ' ' + (range[0] === range[1] ? range[0] : !range[0] ? '≤ ' + range[1] : !range[1] ? '≥ ' + range[0] : range.join('–')), m[0]);
+    }
+    // "3000 attack level 4" has two units. Reserve the number-first span first.
+    for (const m of text.matchAll(valueFirst)) bound(m, m[4], m[2], m[3], m[1] || m[5]);
+    for (const m of text.matchAll(unitFirst)) bound(m, m[1], m[3], m[4], m[2] || m[5]);
+    for (const [start, end] of spans.sort((a, b) => b[0] - a[0])) lexical = lexical.slice(0, start) + ' '.repeat(end - start) + lexical.slice(end);
+    if (/\bbig attack\b/.test(text)) constraints.push({ key: 'atk', range: ['2500', ''], soft: true });
+    if (/\blow level\b/.test(text)) constraints.push({ key: 'level', range: ['', '4'], soft: true });
+    const tokens = playerTerms(lexical);
+    playerFeatures(tokens, (k, w) => terms.set(k, w));
+    for (const [label, query] of playerRelations) if (query.test(text)) { terms.set('@' + label, 3); chip(label, text.match(query)[0]); }
+    for (const [a, b] of speech.changes) chip(a + ' → ' + b, a);
+    const limit = text.match(/\bonce[- ]per[- ](chain|turn)\b/)?.[0].replace(/-/g, ' ');
+    const amount = '(?:(' + cmp + ')\\s*)?(\\d+)(?:\\s*(?:to|-)\\s*(\\d+))?';
+    const money = text.match(new RegExp('\\b(?:pay|costs?|paying)\\s+' + amount + '\\b')) || text.match(new RegExp(amount + '\\s*(?:lp|life points?)\\b'));
+    const lp = money && (money[3] ? [money[2], money[3]] : statBound(money[2], money[1]));
+    const approxLP = lp && /\b(?:maybe|around|about|roughly)\b/.test(text);
+    if (lp) chip((approxLP ? '≈ ' : '') + playerRangeLabel(lp) + ' LP', money[0]);
+    if (limit) chip(limit, limit);
+    // A numeric action forms one clue. "Draw 3 then discard 2" cannot borrow
+    // either quantity from another action. Costs can precede a resolution.
+    const counts = [];
+    const counted = new RegExp('\\b(draw(?:ing)?|discard(?:ing)?|banish|detach(?:ing)?|tribute|shuffle|mill|burn|damage)\\s+(?:for |their |the |top |about |maybe |around )*' + amount + '\\b', 'g');
+    for (const m of lexical.matchAll(counted)) {
+      const verb = playerTerms(m[1])[0], range = m[4] ? [m[3], m[4]] : statBound(m[3], m[2] === 'up to' ? 'at most' : m[2]);
+      const printed = verb === 'damage' ? '(?:inflict|take)' : verb;
+      const pattern = new RegExp('\\b' + printed + '(?:s|ing)?\\s+(?:the top |up to )?(\\d+)\\b', 'ig');
+      const label = verb + ' ' + playerRangeLabel(range);
+      counts.push({ verb, range, pattern, label, soft: /\b(?:about|maybe|around)\b/.test(m[0]) });
+      terms.set(verb + ' ' + m[3], 4);
+      chip(label, m[0]);
+    }
+    const order = text.includes(' then ') ? text.split(/\bthen\b/) : text.includes(' before ') ? text.split(/\bbefore\b/) : null;
+    const actionWord = segment => playerTerms(segment).find(k => ['draw', 'discard', 'banish', 'destroy', 'add', 'shuffle', 'summon', 'send', 'tribute'].includes(k));
+    const sequence = order?.map(actionWord).filter(Boolean);
+    // Keep explicit card names and role/cost/ownership exclusions enforceable even
+    // when unrelated parts of a description need approximate text retrieval.
+    const roles = DESCRIBE_CONCEPTS.filter(c => ['kaiju', 'breaker', 'spot', 'backrow', 'monsternegate', 'summonnegate', 'gyhate', 'omni', 'handtrap', 'floodgate'].includes(c.key)
+      && c.words.some(w => text === w || text.startsWith(w + ' ')));
+    if (/^blank (?:an? |their )?(?:guy|monster)\b/.test(text)) roles.push(DESCRIBE_CONCEPTS.find(c => c.key === 'monsternegate'));
+    const quoted = [...raw.matchAll(/["“]([^"”]+)["”]/g)].map(m => m[1].toLowerCase());
+    const pitchSearch = /\b(?:pitch|discard)(?:ing)? this\b/.test(text) && /\b(?:for|find|tutor|search|from deck)\b/.test(text);
+    const objectName = pitchSearch && /\bpoly\b/.test(text) ? 'polymerization' : quoted[0];
+    const costObject = text.match(/\b(?:by (discarding|pitching|detaching)|by (?:a )?discard)\b/);
+    const direction = text.match(/\b(banish|revive|bounce|spin|destroy|pop|tribute)\s+(?:(?:a|1|monster|card|guy|from|in|of|that)\s+)*(their|my|opponent's|your own)\b/);
+    const source = /\b(?:from|in) (?:their|my|your|either|the) (?:grave(?:yard)?|gy)\b/.test(text) ? 'gy' : null;
+    const forbiddenSource = text.match(/\bnot from (?:the |my |their )?(graveyard|grave|gy|deck|hand)\b/)?.[1];
+    const search = /^(?:search(?:er)?|tutor)\b/.test(text) || pitchSearch;
+    const binding = search ? { verb: 'add', from: 'deck' } : direction ? { verb: ({ revive: 'summon', bounce: 'return', spin: 'return', pop: 'destroy' })[direction[1]] || direction[1], owner: ['my', 'your own'].includes(direction[2]) ? 'own' : 'opponent', from: source } : null;
+    if (binding && forbiddenSource) binding.excludeFrom = forbiddenSource.startsWith('grave') ? 'gy' : forbiddenSource;
+    const negatives = [];
+    const excludedObject = describeGroup();
+    for (const m of raw.matchAll(/(?:^|\s)-([a-z][\w-]*)/gi)) {
+      const word = m[1].toLowerCase(), entry = describeLookup(vocab, word)?.entry;
+      if (!binding) negatives.push(word);
+      else if (entry?.kind === 'kind') entry.value.forEach(k => excludedObject.not.kinds.add(k));
+      else if (excludedObject.not[entry?.kind] instanceof Set) excludedObject.not[entry.kind].add(entry.value);
+      else excludedObject.not.archetypes.push({ name: word });
+    }
+    if (binding) {
+      binding.exclusion = describeExclusions(excludedObject);
+      binding.target = objectName && vocab.names.get(describeKey(objectName));
+    }
+    const cost = text.match(/\b(discard|banish|tribute|send|ditch)(?:ing)?\b[^,;]{0,45}?\bas (?:a )?cost\b/);
+    const costVerb = pitchSearch ? 'discard' : cost ? playerTerms(cost[1])[0] : costObject && costObject[1] !== 'detaching' ? 'discard' : null;
+    const subject = text.split(/\b(?:that|which|when|by|for|can|with a|(?:special |normal )?summons?|tutors?|searcher|extender|recursion|(?:pitch|discard|banish|tribute|destroy|send|pop|draw|give|get|attach|count|negate|bounce|grab|add|flip|stop)\w*)\b/)[0];
+    const fields = [];
+    const leading = /^(?:exactly|about|maybe|around|under|at most|at least|over|more than|less than|low|big|level|rank|scale|link|vanilla|[0-9]+)\b/.test(text) || vocab.map.get(text.split(' ')[0])?.kind?.match(/^(?:attributes|types|abilities|frames)$/);
+    const describesSelf = leading && !/\b(?:made from|wind up)\b/.test(subject);
+    const typed = describesSelf ? subject.split(/\b(?:frame|eats|made from)\b/)[0] : '';
+    for (const token of playerTerms(typed.replace(/\b(?:winged beast|bird|beast warrior)\b/g, ''))) {
+      const entry = vocab.map.get(token);
+      if (entry?.kind === 'attributes') fields.push(['attribute', entry.value]);
+      if (entry?.kind === 'types') fields.push(['type', entry.value]);
+      if (entry?.kind === 'tuner') fields.push(['ability', 'Tuner']);
+    }
+    if (/\b(?:bird|winged beast)\b/.test(typed)) fields.push(['type', 'Winged Beast']);
+    if (/\bbeast warrior\b/.test(typed)) {
+      for (let i = fields.length - 1; i >= 0; i--)if (fields[i][0] === 'type') fields.splice(i, 1);
+      fields.push(['type', 'Beast-Warrior']);
+    }
+    if (/\bvanilla\b/.test(typed)) fields.push(['monster_color', 'Normal']);
+    if (/\bsearcher spell\b/.test(text)) fields.length = 0;
+    const prop = text.match(/\b(quick[- ]play|equip) spell\b/)?.[1];
+    const kind = prop ? 'Spell' : /^(?:old (?:burn )?)?spell\b|\b(?:removal|recursion|burn|searcher|fusion) spell\b/.test(text) ? 'Spell' : /^trap (?!recursion)|\bdefensive trap\b/.test(text) ? 'Trap' : null;
+    const frame = text.match(/\b(?:purple |blue |black )?(fusion|ritual|synchro|xyz|link) frame\b/)?.[1];
+    if (binding) chip(binding.verb + (objectName ? ' “' + (vocab.names.get(objectName)?.name || objectName) + '”' : '') + (binding.from ? ' from ' + binding.from.toUpperCase() : ''), text.match(/search(?:er)?|tutor|pitch(?:ing)?|banish|revive|bounce|spin|destroy|pop|tribute/i)?.[0] || raw);
+    if (costVerb) chip(costVerb + ' as cost', cost?.[0] || costObject?.[0] || text.match(/(?:pitch|discard)(?:ing)? this/)[0]);
+    const uncovered = [...raw.matchAll(/[\w'-]+/g)].filter(m => !chips.some(c => c.ranges.some(([lo, hi]) => lo <= m.index && m.index < hi)));
+    const remaining = uncovered.filter(m => playerTerms(m[0]).length && !spans.some(([lo, hi]) => lo <= m.index && m.index < hi));
+    if (remaining.length) chips.push({ label: [...new Set(playerTerms(remaining.map(m => m[0]).join(' ')))].join(' · '), ranges: remaining.map(m => [m.index, m.index + m[0].length]), title: 'Words compared with card names, types and printed text' });
+    return { terms, constraints, objectBounds, limit, counts, sequence, roles, fields, quoted, negatives, costVerb, binding, objectName, kind, prop, frame, lp, approxLP, chips, text };
+  }
+  const playerVerbPatterns = { add: /\badd\b/i, summon: /\bspecial summon\b/i, draw: /\bdraws?\b/i, discard: /\bdiscards?\b/i, send: /\bsend\b/i, destroy: /\bdestroy\b/i, tribute: /\btribute\b/i, banish: /\bbanish\b/i, shuffle: /\bshuffle\b/i };
+  function playerRangeLabel([lo, hi]) {
+    if (lo === hi) return lo;
+    if (lo === '') return '≤ ' + hi;
+    if (hi === '') return '≥ ' + lo;
+    return lo + '–' + hi;
+  }
+  function playerDistance(value, [lo, hi]) {
+    return Math.max(0, lo === '' ? 0 : Number(lo) - value, hi === '' ? 0 : value - Number(hi));
+  }
+  function playerOrdered(line, verbs) {
+    // Costs before a semicolon resolve first. PSCT "and if you do" / "also"
+    // are simultaneous, whereas "then" introduces a new resolution step.
+    const steps = line.slice(line.lastIndexOf(':') + 1).split(/\bthen\b|;/i); let i = 0;
+    for (const step of steps) if (playerVerbPatterns[verbs[i]]?.test(step) && ++i === verbs.length) return true;
+    return false;
+  }
+  const playerNoHit = { rank: Infinity, why: [] };
+  function* playerScoresTask(query) {
+    if (!query.scores) {
+      const index = yield* playerCatalogTask(), scores = new Map();
+      const postingsByTerm = new Map();
+      for (const term of query.terms.keys()) postingsByTerm.set(term, yield* playerPostingsTask(index, term));
+      const postingsFor = term => postingsByTerm.get(term);
+      // Consider cards supported by at least one of the most distinctive clues.
+      const clues = [...query.terms].filter(([term]) => postingsFor(term).length);
+      const strength = ([term, w]) => w * Math.log(1 + index.docs.size / (postingsFor(term).length / 2));
+      clues.sort((a, b) => strength(b) - strength(a));
+      const candidates = new Set();
+      const anchors = clues.filter(([term], i) => i < 5 || term.startsWith('@') || !term.includes(' ') && (query.constraints.length || query.kind || query.fields.length));
+      for (const [term] of anchors) {
+        const postings = postingsFor(term);
+        for (let i = 0; i < postings.length; i += 2) {
+          candidates.add(postings[i]); yield* fetchCheckpoint();
+        }
+      }
+      for (const [term, boost] of query.terms) {
+        const postings = postingsFor(term); if (!postings.length) continue;
+        const idf = Math.log(1 + index.docs.size / (postings.length / 2));
+        const pairBoost = !term.startsWith('@') && term.includes(' ') ? 1.6 : 1;
+        for (let i = 0; i < postings.length; i += 2) {
+          const doc = postings[i], source = postings[i + 1];
+          yield* fetchCheckpoint();
+          if (!candidates.has(doc)) continue;
+          const card = index.cards[doc], proof = index.proofs[source];
+          let hit = scores.get(card);
+          if (!hit) scores.set(card, hit = { score: 0, proof: '', best: 0, doc });
+          const value = boost * idf * (pairBoost * playerPostingWeight(index.spanKinds[source]));
+          hit.score += value;
+          if (proof && (value > hit.best || value === hit.best && proof.length < hit.proof.length)) {
+            hit.best = value; hit.proof = proof; hit.label = term.startsWith('@') ? term.slice(1) : term;
+          }
+        }
+      }
+      query.scores = scores; query.index = index;
+    }
+  }
+  function playerRank(card, query) {
+    if (!query.scores) labDrain(playerScoresTask(query));
+    const hit = query.scores.get(card);
+    if (!hit && (!query.constraints.length || query.terms.size)) return playerNoHit;
+    const doc = hit?.doc ?? query.index.docs.get(card); if (doc === undefined) return playerNoHit;
+    if (query.kind && card.card_type !== query.kind || query.frame && card.monster_color?.toLowerCase() !== query.frame || query.prop && card.type?.toLowerCase() !== query.prop.replace(' ', '-')) return playerNoHit;
+    if (query.fields.some(([key, value]) => key === 'ability' ? !String(card[key]).includes(value) : card[key] !== value)) return playerNoHit;
+    let score = hit?.score || 0, proof = hit?.proof || '', detail = '';
+    for (const { key, range, soft } of query.constraints) {
+      const value = Number(card[['level', 'rank', 'link'].includes(key) ? 'level' : key]);
+      if (!Number.isFinite(value) || card.card_type !== 'Monster' || key === 'rank' && card.monster_color !== 'Xyz' || key === 'link' && card.monster_color !== 'Link' || key === 'level' && ['Link', 'Xyz'].includes(card.monster_color)) return playerNoHit;
+      const distance = playerDistance(value, range);
+      if (distance && !soft) return playerNoHit;
+      score += 5 / (1 + distance / (key === 'atk' || key === 'def' ? 300 : 1));
+      if (soft) detail += ' · ' + STAT_LABELS[key] + ' ' + value;
+    }
+    const clauses = [];
+    if (query.limit || query.lp || query.counts.length || query.quoted.length || query.sequence?.length > 1) {
+      const { spanStarts, spanKinds, proofs } = query.index;
+      for (let at = spanStarts[doc] + 2; at < spanStarts[doc + 1]; at++) if (spanKinds[at] === PLAYER_CLAUSE) clauses.push(proofs[at]);
+    }
+    if (query.limit) {
+      const verbs = [...query.terms.keys()].filter(t => playerVerbPatterns[t]);
+      const line = clauses.find(s => {
+        const frequency = s.toLowerCase().includes(query.limit);
+        if (frequency && (!verbs.length || verbs.some(v => playerVerbPatterns[v].test(s)))) return true;
+        // A trailing usage sentence qualifies the preceding effect.
+        const i = clauses.indexOf(s);
+        return query.limit === 'once per turn' && /only (?:use|activate) .* (?:once per turn|per turn)/i.test(s) && (!verbs.length || verbs.some(v => playerVerbPatterns[v].test(clauses[i - 1] || '')));
+      });
+      if (!line) return playerNoHit; proof = line;
+    }
+    if (query.lp) {
+      let nearest;
+      for (const line of clauses) {
+        const match = line.match(/\bpay(?:ing)? (\d+) (?:lp|life points)/i);
+        if (!match) continue;
+        const actual = Number(match[1]), distance = playerDistance(actual, query.lp);
+        if (!nearest || distance < nearest.distance) nearest = { actual, distance, line };
+      }
+      if (!nearest || !query.approxLP && nearest.distance) return playerNoHit;
+      const { actual, distance, line } = nearest;
+      score += 6 / (1 + distance / 200); proof = line;
+      if (query.approxLP) detail += ' · printed ' + actual + ' LP';
+    }
+    if (query.costVerb && !describeActions(card).some(a => a.verb === query.costVerb && a.cost)) return playerNoHit;
+    if (query.binding) {
+      const { verb, owner, from, excludeFrom } = query.binding;
+      const action = describeActions(card).find(a => {
+        if (a.verb !== verb || owner && owner !== a.owner && a.owner !== 'either') return false;
+        if (from && !DESCRIBE_SOURCES[from](a.where || '') || excludeFrom && DESCRIBE_SOURCES[excludeFrom](a.where || '')) return false;
+        if (query.binding.exclusion && objectExcluded(a.phrase, query.binding.exclusion)) return false;
+        if (query.binding.target && !query.costVerb && (!a.phrase || fetchRank(query.binding.target, a.phrase) === Infinity)) return false;
+        if (query.costVerb && query.objectName && !a.phrase?.refs?.some(ref => ref.name === query.objectName)) return false;
+        return query.objectBounds.every(({ key, range, soft }) => soft || a.phrase?.stats?.[key] && rangesOverlap(range, a.phrase.stats[key]));
+      });
+      if (!action) return playerNoHit;
+      proof = unmaskClause(card, action.clause);
+    }
+    for (const count of query.counts) {
+      let best;
+      for (const line of clauses) {
+        const matches = [...line.matchAll(count.pattern)];
+        if (count.verb === 'send') matches.push(...line.matchAll(/\b(?:top (\d+) cards|from 1 to (\d+), then send)\b/gi));
+        for (const m of matches) {
+          const actual = Number(m[1] || m[2]), delta = playerDistance(actual, count.range);
+          if (!best || best.delta > delta) best = { line, delta, actual };
+        }
+      }
+      if (!best || best.delta && !count.soft) return playerNoHit;
+      proof = best.line;
+      if (best.delta) detail += ' · printed ' + count.verb + ' ' + best.actual;
+    }
+    if (query.quoted.length && !query.quoted.every(q => query.binding?.target && q === query.objectName || clauses.some(s => s.toLowerCase().includes('"' + q + '"')))) return playerNoHit;
+    if (query.negatives.some(t => [card.name, card.type, card.attribute, card.monster_color].some(s => s?.toLowerCase().split(/\W+/).includes(t)))) return playerNoHit;
+    for (const role of query.roles) {
+      const r = conceptHit(card, { concept: role, sources: [], group: describeGroup(), spec: null });
+      if (!r || r.rank > 0) return playerNoHit;
+    }
+    if (query.sequence?.length > 1) {
+      const ordered = clauses.find(line => playerOrdered(line, query.sequence));
+      if (!ordered) return playerNoHit;
+      proof = ordered; score += 6;
+    }
+    score /= 1 + 0.0008 * query.index.lengths[doc];
+    let label = query.counts.length ? query.counts.map(count => count.label).join(' → ') : hit?.label || 'Card details';
+    const deckCost = proof.match(/\b(banish|send) (\d+) cards from the top of your Deck(, face-down)?;\s*draw (\d+) cards?/i);
+    if (deckCost) label = deckCost[2] + ' from your Deck' + (deckCost[3] ? ' · face-down' : '') + ' · cost → draw ' + deckCost[4];
+    return { rank: 1 / (1 + score), why: [{ label: label + detail, text: proof }] };
+  }
+
+  function readDescribe(raw, usePlayerIndex) {
+    const conditions = [], places = new Map(), vocab = describeWords(), text = describeLocations(describeConditions(describeReflect(normalize(raw).replace(/[“”]/g, '"')), conditions), places), self = describeGroup(), parts = [], chips = [];
+    // A whole name can contain player vocabulary ("Solemn Judgment", "Trap Hole"). Bare concept aliases keep priority.
+    const key = describeKey(raw), named = !/^\s*-/.test(raw) && vocab.names.get(key);
+    if (named && (key.includes(' ') || !describeLookup(vocab, key)) && describeLookup(vocab, key)?.entry.kind !== 'concept') {
+      self.card = named; self.spec = describeSpec(self);
+      chips.push({ label: '“' + named.name + '”', ranges: [[0, raw.length]] });
+      return { raw, self, parts, chips, pending: '', active: true, together: false, conditions: [] };
+    }
+    // Preserve chip offsets and let longest-phrase lookup consume "non" only in this compound.
+    const words = text.replace(/\bnon-(?=(?:destruction|destructive)\s+removals?\b)/g, 'non ');
     const stats = describeStats(text), tokens = [];
-    for (const match of text.matchAll(/[^\s,;.!?()"]+/g)) {
+    for (const match of words.matchAll(/[^\s,;.!?()"]+/g)) {
       const inStat = stats.find(s => match.index >= s.start && match.index < s.end);
       if (inStat) { if (!tokens.includes(inStat)) tokens.push(inStat); continue; }
       let word = match[0], start = match.index, not = false;
       if (/^-\S/.test(word)) { not = true; word = word.slice(1); start++; } else if (/^non-\S/.test(word)) { not = true; word = word.slice(4); start += 4; }
       tokens.push({ word, start, end: places.get(match.index) ?? match.index + match[0].length, not });
     }
+    const quotedNames = [...raw.matchAll(/["“]([^"”]+)["”]/g)].filter(m => vocab.names.has(describeKey(m[1])));
     const entries = [];
     let pending = '';
     for (let i = 0; i < tokens.length;) {
       const token = tokens[i];
       if (token.key) { entries.push({ kind: 'stat', key: token.key, bound: token.bound, label: token.label, start: token.start, end: token.end }); i++; continue; }
+      const quoted = quotedNames.find(m => token.start === m.index + 1);
+      if (quoted) {
+        const end = quoted.index + quoted[0].length;
+        entries.push({kind:'word', word:describeKey(quoted[1]), start:quoted.index, end});
+        do { i++; } while (i < tokens.length && tokens[i].start < end);
+        continue;
+      }
       let hit = null, n = 0;
       for (n = Math.min(5, tokens.length - i); n >= 1 && !hit; n--) {
         const run = tokens.slice(i, i + n);
@@ -1351,12 +2110,17 @@
       entries.push(hit ? { ...hit.entry, typo: hit.typo, not: token.not, start: token.start, end } : { kind: 'word', word: describeKey(token.word), not: token.not, start: token.start, end });
       i += n;
     }
+    const player = playerQuery(raw, vocab, entries);
+    if (player && usePlayerIndex) return {raw,self,parts,chips:player.chips,player,pending:'',active:true,together:false,conditions:[]};
     let group = self, part = null, notNext = false, together = false, orNext = false;
     const thenRanges = [];
     // How an effect acts (whose card, targeting, cost, itself, all): on the effect just read, else on the next one ("non target destroy").
     let how = { labels: [] };
     const apply = target => { const { labels, ...rest } = how; Object.assign(target.how, rest); target.how.labels.push(...labels); target.ranges.push(...labels.flatMap(l => l.ranges)); how = { labels: [] }; };
-    for (const entry of entries) {
+    const describesCard = entries.some(e => ['kind', 'attributes', 'types', 'frames', 'abilities', 'either', 'properties', 'tuner', 'stat', 'archetype', 'word'].includes(e.kind));
+    for (let entry of entries) {
+      if (entry.kind === 'concept' && entry.archetype && (text[entry.start - 1] === '"' || /^\S+$/.test(text.slice(entry.start, entry.end)) && (group !== self || entry.not || notNext || describesCard || entries.some(e => e !== entry && e.kind === 'concept'))))
+        entry = { ...entry.archetype, not: entry.not, start: entry.start, end: entry.end, typo: entry.typo };
       if (entry.kind === 'filler') continue;
       if (entry.kind === 'that') { group = self; continue; }
       if (entry.kind === 'then') { if (parts.length) { together = true; thenRanges.push([entry.start, entry.end]); } continue; }
@@ -1431,7 +2195,7 @@
     if (together) chips.push({ label: 'in one effect', ranges: thenRanges, title: 'The effects asked, in one effect of the card first' });
     for (const when of conditions) chips.push({ label: when.label, ranges: when.ranges, title: 'The condition of the effect that does it' });
     for (const p of parts) p.when = conditions;
-    return { raw, self, parts, chips, pending, active: active || conditions.length > 0, together, conditions };
+    return { raw, self, parts, chips, pending, active: active || conditions.length > 0, together, conditions, pendingPlayer: !!player };
   }
   // A group as a card-text phrase (fetchPhrase's shape), for fetchRank and objectRank; null when it says nothing.
   function describeSpec(g) {
@@ -1604,6 +2368,28 @@
       return false;
     }) || '';
   }
+  // Concepts read from a sentence of the card (describeBenefit), not from its actions.
+  const DESCRIBE_SENTENCE_KEYS = ['floodgate', 'gain', 'protect', 'extender', 'quick', 'token', 'burn'];
+  // The new removal terms require an object on the field. Destroying or Tributing a card normally implies the field;
+  // a card banished/sent without a source might instead be in the hand, excavated from the Deck, or attached as material.
+  function describeFieldRemoval(action) {
+    const object = action.object;
+    if (action.self || action.unknown || /\b(?:excavated|materials?|counters?)\b/i.test(object.split(/\b(?:with|whose|equal to|up to the number)\b/i)[0])) return false;
+    if (/\b(?:on|from|in) (?:the|their|your opponent's|either) (?:side of the )?(?:field|(?:monster|pendulum|spell [&/] trap) zones?)\b|\b(?:your opponent (?:currently )?controls|they control|face-up|face-down defense position|attacking monster|equipped monster)\b/i.test(object)) return true;
+    return ['destroy', 'tribute', 'control'].includes(action.verb) && !describeGyOwner(object);
+  }
+  // Read the count at the head of the resolved object. A Level, ATK threshold or destination later is not a count.
+  function describeSingleRemoval(action) {
+    const object = action.object.trim().replace(/^the (?=1\b)/i, '');
+    return !action.all && /^(?:up to )?(?:1|one|an?|that|the targeted|the attacking|the attacked|the equipped)\s/i.test(object)
+      && !/\b(?:1 (?:or more|(?:to|or) \d+)|and (?:another|(?:up to )?(?:\d+|one|two|three|an?))|from each (?:side|field))\b/i.test(object)
+      && !/\b(?:cards|monsters|targets|counters)\b/i.test(object.split(/\b(?:with|whose|that has|equal to|except|on|from|to|you control|your opponent controls)\b/i)[0]);
+  }
+  function describeBackrowObject(action) {
+    const kinds = action.phrase?.kinds;
+    if (kinds?.length) return kinds.includes('Spell') || kinds.includes('Trap');
+    return /^\s*(?:(?:up to|any number of|as many|all|each|every|that|those|one|an?|other|set|face-up|face-down|targeted|\d+) ){0,6}(?:cards?|spells?|traps?)\b/i.test(action.object);
+  }
   // How a card does one concept of the query: { rank, text } (the clause, to show), or null.
   function conceptHit(card, part, query = '') {
     const { concept } = part, sources = part.sources.length ? part.sources : concept.from ? [concept.from] : [];
@@ -1613,11 +2399,15 @@
       : part.not && objectExcluded(phrase, part.not) ? Infinity : objectRank(phrase, part.spec);
     let best = null;
     // Also the best per effect, for "pops … then special summons" (both in one effect); note: why it comes after.
-    const byEffect = new Map();
-    const keep = (rank, text, self = false, effect = null, note = '') => {
+    const byEffect = new Map(), occurrences = new Map();
+    const keep = (rank, text, self = false, effect = null, note = '', position, action) => {
       if (rank === Infinity) return;
       if (!best || rank < best.rank) best = { rank, text, self, note };
-      if (effect && (!byEffect.has(effect) || rank < byEffect.get(effect).rank)) byEffect.set(effect, { rank, text, self, note });
+      if (effect && (!byEffect.has(effect) || rank < byEffect.get(effect).rank)) byEffect.set(effect, { rank, text, self, note, position, action });
+      if (effect && Number.isFinite(position) && /\bthen\b/i.test(query)) {
+        if (!occurrences.has(effect)) occurrences.set(effect, []);
+        occurrences.get(effect).push({rank,text,self,note,position});
+      }
     };
     const side = action => !how.owner || action.owner === how.owner ? '' : how.owner === 'both' ? (action.all ? '' : 'one card') : 'either side';
     // How the action acts against how the query asked: whose card (asked: either side comes after; a concept's own default,
@@ -1635,7 +2425,32 @@
       if (action.owner === 'either' || !action.owner) return how.owner ? 1 : 0;
       return Infinity;
     };
-    if (['floodgate', 'gain', 'protect', 'extender', 'quick', 'token', 'burn'].includes(concept.key)) { const text = describeBenefit(card, concept.key); if (text) keep(0, text); }
+    if (concept.key === 'kaiju') {
+      const text = describeKaiju(card);
+      // The Kaiju cards' own support comes after (Interrupted Kaiju Slumber, Kaiju Capture Mission).
+      if (text) keep(0, text); else if (describeKey(card.name).includes('kaiju') || /"kaiju"/i.test(card.effect || '')) keep(1, describeSentence(card, /kaiju/));
+    } else if (concept.key === 'breaker') {
+      // A board breaker (user, 2026-11-18) dismantles the opponent's board with no set-up of its own, one card or all: Raigeki,
+      // Dark Hole, Evenly Matched, Lightning Storm, Cosmic Cyclone, Gordian Slicer, Ultimate Slayer, the kaijus. Removal or control
+      // of the opponent's cards on the field, mass negation, their monsters as material, from a Spell or Trap played on its own
+      // (not a reply to an attack, a Summon or a destruction: Mirror Force, Torrential Tribute) or a Main Deck monster used from
+      // the hand (Nibiru); not a monster's effect on the field nor an Extra Deck monster. The query's targeting and places hold.
+      const fits = text => !!text && (how.targets == null || /\btarget/i.test(text) === how.targets) && part.sources.every(place => DESCRIBE_SOURCES[place](text));
+      const sub = key => conceptHit(card, { concept: DESCRIBE_CONCEPTS.find(c => c.key === key), sources: part.sources, group: describeGroup(), spec: null, how: { ...how, labels: [] } }, query);
+      const reply = condition => /\bwhen\b|\bwhenever\b|\battack|\bis (?:normal |special |tribute |flip )?summoned\b|\bwould be summoned\b|\bdestroyed\b|\bsent to\b|\bdamage\b|\bresponse\b|\bleaves the field\b/i.test(condition || '');
+      const handy = text => /\bfrom (?:your|the) hand\b|\bdiscard this card\b|\breveal this card\b|\bthis card (?:is )?in your hand\b/i.test(text);
+      const easy = text => card.card_type !== 'Monster' || !extraDeckMonster(card) && handy(text);
+      const kaiju = !extraDeckMonster(card) && fits(describeKaiju(card)) && describeKaiju(card);
+      if (kaiju) keep(0, kaiju);
+      else {
+        for (const key of ['wipe', 'removal', 'control']) {
+          for (const [effect, hit] of sub(key)?.byEffect || []) if (!reply(effect.condition) && easy(`${effect.condition || ''} ${effect.text || ''}`)) keep(0, hit.text);
+          if (best) break;
+        }
+        if (!best) { const mass = describeSentence(card, { test: line => DESCRIBE_BREAKS.some(re => re.test(line)) && fits(line) && !reply((line.match(/^([^:;]*):/) || [])[1]) && easy(line) }); if (mass) keep(0, mass); }
+      }
+    }
+    else if (DESCRIBE_SENTENCE_KEYS.includes(concept.key)) { const text = describeBenefit(card, concept.key); if (text) keep(0, text); }
     else if (concept.category) { if (categoriesOf(card).has(concept.category)) keep(0, describeSentence(card, concept.mark)); }
     else if (concept.test) { const text = normalize((card.card_type === 'Monster' && String(card.monster_color) === 'Normal' ? '' : card.effect) + '\n' + card.pendulum_effect).replace(/graveyard/g, 'gy'); if (concept.test.test(text)) keep(0, describeSentence(card, concept.test)); }
     else if (concept.action) {
@@ -1645,7 +2460,7 @@
         if (concept.action === 'add' && /\byour opponent\s+(?:can |may )?adds?\b/i.test(action.clause)) continue;
         if (concept.action === 'add' && !/\bto (?:your|the|their|its owner's) hand\b/i.test(action.where)) continue;
         // A card that revives (searches …) itself comes after the ones that do it for other cards (Nine-Tailed Fox for "revive fire monster").
-        keep(objectOf(action.phrase) + (action.self && !how.itself ? 1 : 0) + fit(action), unmaskClause(card, action.clause), action.self, action.effect, side(action));
+        keep(objectOf(action.phrase) + (action.self && !how.itself ? 1 : 0) + fit(action), unmaskClause(card, action.clause), action.self, action.effect, side(action), action.position, action);
       }
     } else {
       const verbs = [].concat(concept.verbs || concept.verb);
@@ -1653,22 +2468,34 @@
         // Banishing or Tributing this card is a way to do it (A/D Changer, Photon Lizard); other verbs on itself only when asked
         // ("destroys itself"), or after the others for your own cards.
         if (!verbs.includes(action.verb) || action.self && !['banish', 'tribute'].includes(action.verb) && !how.itself && want !== 'own' || (how.to || concept.to) && action.to !== (how.to || concept.to) || !from(action.where)) continue;
-        const extra = fit(action) + (action.self && !how.itself && !['banish', 'tribute'].includes(action.verb) ? 1 : 0);
+        let subject = action;
+        if (concept.key === 'gyhate' && ['banish', 'return', 'gyReturn'].includes(action.verb)) {
+          const owner = describeGyOwner(action.where);
+          if (!owner || action.self) continue;
+          subject = { ...action, owner };
+        }
+        const extra = fit(subject) + (action.self && !how.itself && !['banish', 'tribute'].includes(action.verb) ? 1 : 0);
         if (extra === Infinity) continue;
         // "pop backrow" must be able to remove opposing backrow (Harpie Conductor only destroys yours).
-        if (concept.key === 'destroy' && /\bbackrow\b/i.test(query) && /\byou control\b|\bin your (?:spell [&/] trap|pendulum) zone/i.test(action.object) && !/\b(?:your opponent controls|on the field)\b/i.test(action.object)) continue;
-        if (concept.key === 'destroy' && /\bbackrow\b/i.test(query) && /\bdestroy (?:that|the) card you control\b/i.test(action.clause)) continue;
+        const backrow = concept.key === 'backrow' || concept.key === 'destroy' && /\bbackrow\b/i.test(query);
+        if (backrow && /\byou control\b|\bin your (?:spell [&/] trap|pendulum) zone/i.test(action.object) && !/\b(?:your opponent controls|on the field)\b/i.test(action.object)) continue;
+        if (backrow && /\bdestroy (?:that|the) card you control\b/i.test(action.clause)) continue;
+        if (['spot', 'backrow', 'nondestroy'].includes(concept.key) && !describeFieldRemoval(action)) continue;
+        if (concept.key === 'spot' && !describeSingleRemoval(action)) continue;
+        if (concept.key === 'backrow' && !describeBackrowObject(action)) continue;
+        if (concept.key === 'monsternegate' && action.phrase?.kinds && !action.phrase.kinds.includes('Monster')) continue;
         // A negation of any card or effect fits "negate spell" as well, after the ones that name Spells.
-        if (concept.verb === 'negate') { if (concept.any && !action.any) continue; keep(extra + (concept.any ? 0 : action.any ? (part.spec ? 1 : 0) : objectRank(action.phrase, part.spec)), unmaskClause(card, action.clause), false, action.effect, side(action)); }
-        else keep(extra + (concept.verb === 'draw' ? 0 : objectOf(action.phrase)), unmaskClause(card, action.clause), false, action.effect, side(action));
+        if (concept.verb === 'negate') { if (concept.any && !action.any) continue; keep(extra + (concept.any ? 0 : action.any ? (part.spec ? 1 : 0) : objectRank(action.phrase, part.spec)), unmaskClause(card, action.clause), false, action.effect, side(action), action.position); }
+        else keep(extra + (concept.verb === 'draw' ? 0 : objectOf(action.phrase)), unmaskClause(card, action.clause), false, action.effect, side(subject), action.position, action);
       }
     }
     if (best && part.group.words.length && !part.target && !part.group.words.every(word => describeKey(best.text).includes(word))) best = null;
-    if (best) best.byEffect = byEffect;
+    if (best) Object.assign(best, {byEffect, occurrences});
     return best;
   }
   // A card against a read query: { rank: the sum of its parts' ranks (Infinity: no match), why: [{ label, text }] }.
   function describeRank(card, read) {
+    if (read.player) return playerRank(card,read.player);
     const why = [], { self } = read;
     let total = 0;
     if (self.spec && fetchRank(card, self.spec) === Infinity) {
@@ -1686,7 +2513,7 @@
     }
     for (const concept of self.not.concepts) if (conceptHit(card, { concept, sources: [], group: describeGroup(), spec: null })) return { rank: Infinity, why };
     // A condition with no effect asked ("if this card is special summoned"): any effect of the card under it.
-    if (read.conditions?.length && !read.parts.some(part => !part.concept.test && !part.concept.category && !['floodgate', 'gain', 'protect', 'extender', 'quick', 'token', 'burn'].includes(part.concept.key))) {
+    if (read.conditions?.length && !read.parts.some(part => !part.concept.test && !part.concept.category && ![...DESCRIBE_SENTENCE_KEYS, 'kaiju', 'breaker'].includes(part.concept.key))) {
       const { effects } = cardClauses(card), effect = effects.find(e => read.conditions.every(when => when.test.test(normalize(e.condition || '').replace(/graveyard/g, 'gy'))));
       if (!effect) return { rank: Infinity, why };
       why.push({ label: read.conditions.map(when => when.label).join(', '), text: effect.text.replace(/"§(\d+)§"/g, '"…"') });
@@ -1712,41 +2539,271 @@
       let best = null;
       for (const effect of chained[0].byEffect.keys()) {
         if (!chained.every(hit => hit.byEffect.has(effect))) continue;
-        const sum = chained.reduce((n, hit) => n + hit.byEffect.get(effect).rank, 0);
-        if (!best || sum < best.sum) best = { sum, effect };
+        let choices = chained.map(hit => hit.byEffect.get(effect));
+        if (/\bthen\b/i.test(read.raw)) {
+          // Only occurrences that matched the requested object count. A condition
+          // mentioning a Summon cannot establish that this effect Summons first.
+          let position = -1;
+          choices = [];
+          for (const hit of chained) {
+            const next = hit.occurrences.get(effect)?.find(candidate => {
+              if (candidate.position <= position) return false;
+              return position < 0 || /;|\bthen\b|\band if you do\b/i.test(effect.text.slice(position,candidate.position));
+            });
+            if (!next) break;
+            const simultaneous = position >= 0 && !/;|\bthen\b/i.test(effect.text.slice(position,next.position));
+            choices.push(simultaneous ? {...next,note:'if you do · simultaneous'} : next);
+            position = next.position;
+          }
+          if (choices.length !== chained.length) continue;
+        }
+        const sum = choices.reduce((n, hit) => n + hit.rank, 0);
+        if (!best || sum < best.sum) best = { sum, choices };
       }
-      if (best) chained.forEach(hit => Object.assign(hit, hit.byEffect.get(best.effect)));
+      if (best) chained.forEach((hit,i) => Object.assign(hit, best.choices[i]));
       else total += 2;
     }
     used.forEach(({ part, hit }) => {
       total += hit.rank;
       why.push({ label: part.concept.label + (hit.self ? ' (itself)' : hit.note ? ` (${hit.note})` : hit.rank >= 1 ? ' (also other cards)' : ''), text: hit.text });
     });
-    return { rank: total, why };
+    return { rank: total, why, focus: describeFocus(card, read, used) };
   }
-  let describeCache = null;
-  const describeRead = raw => describeCache?.raw === raw && describeCache.cards === window.Cards && describeCache.size === window.Cards?.length ? describeCache.read : (describeCache = { raw, cards: window.Cards, size: window.Cards?.length, read: readDescribe(raw) }).read;
+  // Reuse the same PSCT sentences as the action reader. Older prints sometimes put
+  // an activation condition or payment in its own sentence before the resolution.
+  function describeEffectInfo(card) {
+    const entry = indexedText(card);
+    if (entry.describeEffects) return entry.describeEffects;
+    const { names, effects } = cardClauses(card), info = new Map();
+    let previous = '';
+    for (const effect of new Set(effects)) {
+      const text = normalize(effect.text.replace(/§(\d+)§/g, (_, n) => names[n])).replace(/graveyard/g, 'gy');
+      const activation = text.split(';', 1)[0].split(':').at(-1);
+      const cost = text.includes(';') && !/^\s*(?:you can )?target\b/i.test(activation);
+      const priorCost = /^(?:pay|discard|reveal) \d+\b/i.test(previous);
+      const priorSetup = priorCost || /^activate (?:only |this card )?(?:if|when)\b/i.test(previous);
+      const setup = Number(cost) + Number(priorSetup) + Number(!!effect.condition)
+        + (text.match(/\b(?:if|while|unless|except|that targets|that destroys)\b(?! you do)/gi) || []).length;
+      info.set(effect, { text, setup, cost: cost || priorCost });
+      previous = text;
+    }
+    return entry.describeEffects = info;
+  }
+  // Compare evidence only within an existing rank. Count a concept once per effect,
+  // and use only occurrences that earned its best rank for this card.
+  function describeFocus(card, read, used) {
+    if (!used.length) return;
+    const info = describeEffectInfo(card);
+    const effects = new Map();
+    for (const { part, hit } of used) {
+      let witnesses = hit.byEffect;
+      // Sentence concepts (LP gain, protection, etc.) also have a witness, but
+      // do not participate in the primary rank's ordered-action checks.
+      if (!witnesses.size && hit.text) {
+        const proof = normalize(hit.text).replace(/graveyard/g, 'gy').split(' … ').at(-1).replace(/^[●\s]+|[.\s]+$/g, '');
+        witnesses = [];
+        for (const [effect, { text }] of info) {
+          const at = text.indexOf(proof);
+          if (at < 0) continue;
+          const pattern = part.concept.mark || part.concept.test;
+          const position = pattern ? proof.search(pattern) : 0;
+          const before = text.slice(0, at + Math.max(position, 0));
+          witnesses.push([effect, { rank: hit.rank, before }]);
+        }
+      }
+      for (const [effect, match] of witnesses) {
+        if (match.rank !== hit.rank) continue;
+        let evidence = effects.get(effect);
+        if (!evidence) effects.set(effect, evidence = { count: 0, main: 0, specific: 0 });
+        evidence.count++;
+        const clause = match.text || hit.text;
+        if (part.concept.key === 'negate' && read.wantsActivation) {
+          if (!/\bnegate (?:the |its |that )?activation\b/i.test(clause)) evidence.specific++;
+          if (read.spellActivation && !/\b(?:a spell card is activated|activates a spell card|activation of (?:a|your opponent's) spell card)\b/.test(info.get(effect).text)) evidence.specific++;
+        }
+        if (part.concept.key === 'destroy' && part.how.all && part.how.owner === 'opponent') {
+          const unrestricted = /^\s*(?:all|every|each) (?:monsters?|cards?|spells?(?:\s*(?:\/|and|&)\s*traps?)?|traps?) your opponent (?:currently )?controls?\b(?! with| that)/i;
+          if (!unrestricted.test(match.action?.object || '')) evidence.specific++;
+          evidence.paid = info.get(effect).cost;
+        }
+        if (read.singleObject && match.action) {
+          if (match.action.all || /^\s*(?:[2-9]|any number)\b/i.test(match.action.object)) evidence.specific++;
+          if (part.spec?.kinds?.some(kind => !match.action.phrase?.kinds?.includes(kind))) evidence.specific++;
+          if (read.singleObject === 'card' && match.action.phrase?.kinds?.length === 1) evidence.specific++;
+        }
+        const before = match.before ?? (Number.isFinite(match.position) ? effect.text.slice(0, match.position) : null);
+        if (before === null) continue;
+        // Both a leading cost and the first action at resolution can be requested.
+        const lead = before.slice(Math.max(before.lastIndexOf(':'), before.lastIndexOf(';')) + 1);
+        if (/^\s*(?:you (?:can|may)\s*)?$/i.test(lead)) evidence.main++;
+      }
+    }
+    let best;
+    for (const [effect, evidence] of effects) {
+      let { setup } = info.get(effect);
+      // The event requested by the player is part of the match, not extra setup.
+      if (read.spellActivation && /^(?:when (?:a spell card is activated|your opponent activates a spell card))$/i.test(effect.condition)) setup--;
+      const candidate = { ...evidence, setup, sole: info.size === 1 };
+      if (!best || compareFocus(candidate, best) < 0) best = candidate;
+    }
+    return best;
+  }
+  function compareFocus(a, b) {
+    return (b?.count || 0) - (a?.count || 0) || (a?.specific || 0) - (b?.specific || 0)
+      || Number(!!a?.paid) - Number(!!b?.paid) || (b?.main || 0) - (a?.main || 0)
+      || (a?.setup || 0) - (b?.setup || 0) || Number(!!b?.sole) - Number(!!a?.sole);
+  }
+  // The player index already has the normalized words for each sentence and
+  // fragment. Inspect those spans only if two of its weighted scores actually tie.
+  function playerFocus(card, query) {
+    const terms = query.focusTerms ||= [...query.terms.keys()].filter(term => !term.includes(' ') && !term.startsWith('@'));
+    let best = null;
+    if (!terms.length) return best;
+    const index = playerIndex(), doc = index?.docs.get(card);
+    if (doc === undefined) return best;
+    const { spanStarts, spanKinds, tokenStarts, tokens, proofs } = index;
+    const wordIds = terms.map(term => index.termIds.get(term));
+    const end = spanStarts[doc + 1];
+    let countClauses = 0;
+    for (let at = spanStarts[doc] + 2; at < end; at++) {
+      // Only a complete effect can establish its leading action and its setup.
+      if (spanKinds[at] !== PLAYER_CLAUSE) continue;
+      countClauses++;
+      let count = 0;
+      for (const word of wordIds) {
+        for (let t = tokenStarts[at]; t < tokenStarts[at + 1]; t++) {
+          if (tokens[t] === word) { count++; break; }
+        }
+      }
+      if (!count) continue;
+      const proof = proofs[at];
+      const resolution = proof.split(/[:;]/).at(-1).trim().replace(/^you can /i, '');
+      const main = terms.includes(playerTerms(resolution)[0]) ? 1 : 0;
+      const setup = Number(proof.includes(':')) + Number(proof.includes(';') && !/(?:^|:)\s*(?:you can )?target\b/i.test(proof));
+      const candidate = { count, main, setup };
+      if (!best || compareFocus(candidate, best) < 0) best = candidate;
+    }
+    if (best) best.sole = countClauses === 1;
+    return best;
+  }
+  function compareDescribe(a, b, ah, bh, order, descending, read) {
+    if (ah.rank !== bh.rank) return ah.rank - bh.rank;
+    if (read.player) {
+      if (ah.focus === undefined) ah.focus = playerFocus(a, read.player);
+      if (bh.focus === undefined) bh.focus = playerFocus(b, read.player);
+    }
+    const rank = compareFocus(ah.focus, bh.focus);
+    if (rank) return rank;
+    const phrase = card => indexedText(card).effect.some(text => read.exactPhrase.test(text));
+    const length = card => (card.effect?.length || 0) + (card.pendulum_effect?.length || 0);
+    return Number(bh.phrase ??= phrase(b)) - Number(ah.phrase ??= phrase(a)) || length(a) - length(b)
+      || compareCards(a, b, order, descending);
+  }
+  let describeCache = null, describePreparation = null, describeWarmup = null;
+  const DESCRIBE_SLICE_MS = 2;
+  function describeRead(raw, usePlayerIndex = true) {
+    const cards = window.Cards, size = cards?.length, version = window.cards_fingerprint;
+    if (describeCache?.raw === raw && describeCache.cards === cards && describeCache.size === size &&
+      describeCache.version === version && describeCache.usePlayerIndex === usePlayerIndex) return describeCache.read;
+    const read = readDescribe(raw, usePlayerIndex);
+    read.phrase = normalize(raw).trim();
+    const escaped = read.phrase.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+');
+    read.exactPhrase = new RegExp('(?:^|[^\\p{L}\\p{N}])' + escaped + '(?:$|[^\\p{L}\\p{N}])', 'u');
+    read.wantsActivation = /\bactivation\b/.test(read.phrase);
+    read.spellActivation = read.wantsActivation && /\bspell\b/.test(read.phrase) && !/\btrap\b/.test(read.phrase);
+    read.singleObject = read.phrase.match(/\b(?:destroy|return|banish) (?:a|one|1) (card|monster|spell|trap)\b/)?.[1];
+    describeCache = { raw, cards, size, version, usePlayerIndex, read };
+    return read;
+  }
+  function* describeBaseTask(cards) {
+    yield* labPrepareReferences(cards);
+    const words = yield* describeWordsTask();
+    yield* playerSpellingsTask(words);
+  }
+  function* describeObjectsTask(cards) {
+    yield* quoteIndexTask(cards); yield* listedIndexTask(cards); yield* ritualDeckTask(cards); yield* describeIndexTask();
+  }
+  function* prepareDescribe(cards, objects = false) {
+    if (!currentDescribeCatalog(describePreparation)) {
+      if (describePreparation?.cards === cards && describePreparation.version !== window.cards_fingerprint) {
+        describeVocab = describeFits = referenceWords = archetypeIndex = quoteIndex = listedIndex = ritualDeckIndex = null;
+      }
+      describePreparation = { cards, size: cards.length, version: window.cards_fingerprint,
+        base: describeBaseTask(cards), objects: describeObjectsTask(cards) };
+    }
+    // The early search can advance the same base build even while a warm-up timer is pending.
+    const task = objects ? describePreparation.objects : describePreparation.base;
+    while (!task.next().done) yield;
+  }
+  function* warmDescribeTask(cards) {
+    yield* prepareDescribe(cards);
+    yield* prepareDescribe(cards, true);
+    yield* playerCatalogTask();
+  }
+  function refreshDescribe() {
+    if (!query?.described?.pendingPlayer || query.describe.trim() !== controls.describe?.value.trim() ||
+      !active || window.currentLabel !== 'deck_constructor' || fetchJob || debounce || !playerIndex()) return;
+    run(true);
+  }
+  function warmDescribe() {
+    const cards = window.Cards, version = window.cards_fingerprint;
+    if (!version || !Array.isArray(cards) || !cards.length || playerIndex() || currentDescribeCatalog(describeWarmup)) return;
+    playerCatalog = null;
+    const work = describeWarmup = { cards, size: cards.length, version, task: warmDescribeTask(cards) };
+    // Give input priority where the task scheduler is available. The channel fallback
+    // yields between chunks and periodically lets timer callbacks run as well.
+    const scheduler = window.scheduler;
+    const channel = !scheduler?.postTask && typeof MessageChannel === 'function' ? new MessageChannel() : null;
+    const close = () => { channel?.port1.close(); channel?.port2.close(); };
+    let slices = 0;
+    const schedule = () => {
+      if (scheduler?.postTask) scheduler.postTask(slice, { priority: 'background' });
+      else if (channel && ++slices % 32) channel.port2.postMessage(null);
+      else setTimeout(slice, 0);
+    };
+    const slice = () => {
+      if (describeWarmup !== work || !currentDescribeCatalog(work)) {
+        if (describeWarmup === work) describeWarmup = null;
+        close();
+        return;
+      }
+      fetchSlice = { deadline: performance.now() + DESCRIBE_SLICE_MS };
+      let finished;
+      try { finished = work.task.next().done; }
+      catch (error) { close(); describeWarmup = null; throw error; }
+      finally { fetchSlice = null; }
+      if (!finished) schedule();
+      else {
+        close();
+        describeWarmup = null;
+        setTimeout(refreshDescribe, 0);
+      }
+    };
+    if (channel) channel.port1.onmessage = slice;
+    schedule();
+  }
   // A description's matches, in a search's slices (startFetchJob): reading the card texts the first time, and objects checked
   // against the catalog (describeRefFit) took 1–4 s a query in Node, catalog 787. found: card → describeRank.
-  const describeTask = raw => function* (progress) {
+  const describeTask = (raw, usePlayerIndex = true) => function* (progress) {
     const cards = Array.isArray(window.Cards) ? window.Cards : [], found = new Map();
     progress.total = cards.length;
-    // The catalog's indexes, as Access builds them (fetchRanksTask): built on first use, one took about a second live.
-    yield* labPrepareReferences(cards); yield* archetypeIndexTask(cards); yield* quoteIndexTask(cards); yield* listedIndexTask(cards); yield* ritualDeckTask(cards);
-    yield* describeWordsTask(); const index = yield* describeIndexTask(), read = describeRead(raw);
+    yield* prepareDescribe(cards);
+    const read = describeRead(raw, usePlayerIndex);
+    if (read.parts.length || read.player?.binding?.target) yield* prepareDescribe(cards, true);
+    if (read.player) yield* playerScoresTask(read.player);
     // The cards that fit each object asked (describeIntersects), ahead in slices too.
     for (const part of read.parts) {
       const qKey = part.spec && JSON.stringify(part.spec);
-      if (!qKey || index.asked.has(qKey)) continue;
+      if (!qKey || describeFits.asked.has(qKey)) continue;
       const asked = [];
-      for (const card of index.cards) { if (card.name && !card.rush && !card.custom && card.hidden != 1 && card.card_type !== 'Skill' && fetchRank(card, part.spec) < Infinity) asked.push(card); yield* fetchCheckpoint(); }
-      index.asked.set(qKey, asked);
+      for (const card of cards) { if (card.name && !card.rush && !card.custom && card.hidden != 1 && card.card_type !== 'Skill' && fetchRank(card, part.spec) < Infinity) asked.push(card); yield* fetchCheckpoint(); }
+      describeFits.asked.set(qKey, asked);
     }
     if (read.active) for (const card of cards) {
       if (card.name && !card.rush) found.set(card, describeRank(card, read));
       progress.done++; yield* fetchCheckpoint();
     }
-    return { cards, size: cards.length, found };
+    return { cards, size: cards.length, found, usePlayerIndex, pendingPlayer: read.pendingPlayer };
   };
   // Summon Lab: which Fusion, Synchro, Xyz and Link Monsters chosen monsters can make, read from each
   // Extra Deck monster's material line. The line is parts joined by "+" ("1 Tuner + 1+ non-Tuner monsters");
@@ -2979,12 +4036,13 @@
   // One-card starters (user, 2026-10-30): an Access card whose own effect gets the card under the same rules as a
   // line's first step (from the hand, or a resolved Spell's GY effect), before every line. Not one that waits for
   // the End Phase; one that needs more (a trigger, a cost, a condition) is no starter.
-  function directRank(card, target) {
+  // keep: an extra test on each phrase (Suggest roles leaves out placing a monster in the S/T Zone).
+  function directRank(card, target, keep = null) {
     let best = { rank: Infinity };
     const resolves = resolvesToGY(card);
     for (const phrase of accessPhrases(card, target)) {
       const rank = actionRank(fetchRank(target, phrase), phrase) + DIRECT_STEP;
-      if (rank >= best.rank || !summonsAlone(phrase, target) || /\bEnd Phase\b/i.test(phrase.effect?.condition || '')) continue;
+      if (rank >= best.rank || keep && !keep(phrase) || !summonsAlone(phrase, target) || /\bEnd Phase\b/i.test(phrase.effect?.condition || '')) continue;
       if (!(effectUse(card, phrase, 'hand', '', true) || resolves && effectUse(card, phrase, 'gy', '', true))) continue;
       const chance = chanceOf(phrase.effect), total = rank + (chance ? CHANCE_STEP : 0);
       if (total < best.rank) best = { rank: total, how: { move: 'direct', action: phrase.action, chance } };
@@ -3019,6 +4077,15 @@
   // read on the field after that Summon (an Xyz Summoned with materials can detach them). That Summon is a need like any
   // other: on its own it ranks as the two-step lines rank a need (IDEA_EXTRA), so it comes after equal Main Deck lines.
   const IDEA_EXTRA = 10;
+  // A step whose effect needs it Normal, Tribute or Flip Summoned ("When this Tribute Summoned card is sent from the field
+  // to the GY": Vampire Dragon) is no idea when the first card leaves it anywhere but the hand (user, 2026-11-15: Castle of
+  // Vampire Special Summons it from the Deck, so it never was Tribute Summoned); a Set monster can still be Flip Summoned.
+  function summonedOutOfReach(condition, place) {
+    const match = String(condition || '').match(/\bthis (Normal|Tribute|Flip) Summoned card\b|\bthis card is ((?:(?:Normal|Tribute|Flip|Special|Ritual|Fusion|Synchro|Xyz|Link|Pendulum),? (?:or |and(?:\/or)? )?)+)Summoned\b/i);
+    if (!match || place === 'hand') return false;
+    const kinds = (match[1] || match[2]).match(/\w+/g).filter(word => !/^(?:or|and)$/i.test(word)).map(word => word.toLowerCase());
+    return kinds.every(kind => ['normal', 'tribute'].includes(kind) || kind === 'flip' && place !== 'set');
+  }
   function ideaRank(card, target, via, steps) {
     if (!target || card.name === target.name || card.card_type === 'Skill') return { rank: Infinity };
     // "Must be Special Summoned (from your Extra Deck) by sending the above cards ..." (Arcana Force EX): no Fusion Summon.
@@ -3064,7 +4131,7 @@
         const open = opening(first), starter = needOf(first, step);
         const place = first.destroy ? 'destroyed' : first.action === 'summon' && /\bin face-down Defense Position\b/i.test(first.effect?.text || '') && !/\bor face-down Defense Position\b/i.test(first.effect?.text || '') ? 'set' : PLACE[first.action];
         for (const next of accessPhrases(step, target)) {
-          if (fetchRank(target, next) === Infinity) continue;
+          if (fetchRank(target, next) === Infinity || summonedOutOfReach(next.effect?.condition, place)) continue;
           // "Special Summon 1 Level 3 Fiend monster ..., but negate its effects" (Tour Guide From the Underworld), as in chainRank.
           const negated = place === 'summoned' && /\b(?:its|their) effects (?:are|is) negated\b|\bnegate (?:its|their) effects\b|\bwith (?:its|their) effects negated\b/i.test(first.effect?.text || '');
           const stepNeed = negated ? 'effects that its Summon does not negate' : forbidsStep(step, first) ? 'effects that its first card does not forbid that turn' : effectUse(step, next, place, first.summon, !open?.normal) ? '' : effectNeed(step, next, place, first.summon, !open?.normal);
@@ -3095,7 +4162,7 @@
   const fetchKey = (mode, target) => `${mode}:${target.id}:${[...accessActions.main]}:${[...accessActions.extra]}`;
   function cachedRanks(key) {
     const cards = Array.isArray(window.Cards) ? window.Cards : [], entry = fetchRankCache.get(key);
-    return entry?.cards === cards && entry.size === cards.length ? entry : null;
+    return entry?.cards === cards && entry.size === cards.length && entry.version === window.cards_fingerprint ? entry : null;
   }
   // card → what matches() would work out for it: a rank (Access) or { rank, via, how } (Starters, Ideas).
   function* fetchRanksTask(mode, target, progress) {
@@ -3117,21 +4184,22 @@
   // Runs the task in slices from now, the first one before it returns: done(job) once it ends, stopped(job) when it is
   // no longer valid (the constructor closed, the catalog changed); cancel() stops it.
   function startFetchJob(mode, target, key, { valid, progress, done, stopped: dropped, task = null }) {
-    const cards = window.Cards, size = cards?.length, state = { done: 0, total: 1 }, iterator = task ? task(state) : fetchRanksTask(mode, target, state);
+    const cards = window.Cards, size = cards?.length, version = window.cards_fingerprint;
+    const state = { done: 0, total: 1 }, iterator = task ? task(state) : fetchRanksTask(mode, target, state);
     let stopped = false, channel = null, timer = null;
     const job = { key, state, get stopped() { return stopped; } };
     job.cancel = () => { stopped = true; if (timer !== null) clearTimeout(timer); channel?.port1.close(); channel?.port2.close(); channel = null; };
     const slice = () => {
       if (stopped) return;
-      if (!valid() || window.Cards !== cards || cards.length !== size) { job.cancel(); dropped(job); return; }
-      fetchSlice = { deadline: performance.now() + FETCH_SLICE_MS };
+      if (!valid() || window.Cards !== cards || cards.length !== size || window.cards_fingerprint !== version) { job.cancel(); dropped?.(job); return; }
+      fetchSlice = { deadline: performance.now() + (task ? DESCRIBE_SLICE_MS : FETCH_SLICE_MS) };
       let step;
       try { step = iterator.next(); }
       catch (error) { job.cancel(); throw error; }
       finally { fetchSlice = null; }
       if (step.done) {
         job.cancel();
-        fetchRankCache.delete(key); fetchRankCache.set(key, step.value);
+        fetchRankCache.delete(key); fetchRankCache.set(key, { ...step.value, version });
         while (fetchRankCache.size > FETCH_KEEP) fetchRankCache.delete(fetchRankCache.keys().next().value);
         done(job);
         return;
@@ -3468,9 +4536,17 @@
       if (way.effect === phrase.effect) continue;
       const use = effectUse(card, way, place, summon, normal);
       const field = use && (way.summonsItself || !way.where.includes(place));
-      if (use && (field ? way.field : need === 'destroyed' && place === 'hand' && way.hand)) return { normal: use.normal, destroyed: 'self' };
+      if (use && (field ? way.field : need === 'destroyed' && place === 'hand' && way.hand)) return { normal: use.normal, destroyed: 'self', setupEffect: way.effect };
     }
     return null;
+  }
+  // A dedicated Starters worker loads the same reader up to this point. No UI or timers in that realm.
+  if (typeof document === 'undefined') {
+    globalThis.starterReader = { setAccessActions, accessActions, accessPhrases, bridgeActions, fetchRank, fetchPhrase,
+      cardClauses, effectUse, chanceOf, lineSummons, summonsAlone, allowsSummon, forbidsStep, PLACE, onlyOneEffect,
+      resolvesToGY, normalSummonable, selfSummon, extraDeckMonster, materialLine, materialRecipe, materialTotalsFit,
+      assignMaterials, listedBy, effectNeeds };
+    return;
   }
   // Archetype support: cards outside an archetype, ranked by the share of its monsters they can search or
   // summon (Access). Shown from 2 monsters and a quarter of them.
@@ -3618,8 +4694,18 @@
     return (low === '' || Number(value) >= Number(low)) && (high === '' || Number(value) <= Number(high));
   }
   const names = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
+  // The catalog in name order, ranked once per catalog (comparing names with the collator in every sort of a whole search was
+  // 21 ms of a 143 ms task on entering the Deck Constructor); made in idle time once the catalog is there.
+  let nameRank = null, nameRankFor = null, nameRankAsked = false;
+  function nameRanks() {
+    const cards = window.Cards;
+    if (!Array.isArray(cards)) return null;
+    if (nameRankFor !== cards || nameRank?.size !== cards.length) { nameRank = new Map([...cards].sort((a, b) => names.compare(a.name, b.name) || Number(a.id) - Number(b.id)).map((card, i) => [card, i])); nameRankFor = cards; }
+    return nameRank;
+  }
   function compareCards(a, b, order, descending) {
-    const byName = names.compare(a.name, b.name) || Number(a.id) - Number(b.id);
+    const ranks = nameRankFor === window.Cards ? nameRank : null, ra = ranks?.get(a), rb = ranks?.get(b);
+    const byName = ra != null && rb != null ? ra - rb : names.compare(a.name, b.name) || Number(a.id) - Number(b.id);
     if (order === 'Alpha') return descending ? -byName : byName;
     function value(card) {
       if (order === 'Date') return card.tcg_date || null;
@@ -3634,6 +4720,8 @@
     return (av < bv ? -1 : av > bv ? 1 : 0) * (descending ? -1 : 1) || byName;
   }
   function matches(card, q, env) {
+    const describeHit = q.described?.active && env.describeFound?.get(card);
+    if (describeHit?.rank === Infinity) return false;
     const pool = Number(q.pool || 0), selected = (key, predicate) => (!q[key]?.length || q[key].some(predicate)) && !q[key + 'Not']?.some(predicate);
     if (!card.name || card.hidden == 1 && (pool !== 9 || !env.favorites.includes(card.id))) return false;
     if (pool === 0 && (card.rush || card.card_type === 'Skill' || !env.legal(card))) return false;
@@ -3660,15 +4748,14 @@
     if (q.phrase && !fitsPhrase(card, q.phrase)) return false;
     if (q.arrows?.some((on, i) => on && card.arrows?.[i] !== '1')) return false;
     if (q.described?.active) {
-      // env.describeFound: the matches a description's slices worked out (describeTask).
-      const hit = env.describeFound?.get(card) || describeRank(card, q.described);
+      const hit = describeHit || describeRank(card, q.described);
       if (hit.rank === Infinity) return false;
-      env.describeRanks?.set(card, hit.rank); env.describeWhy?.set(card, hit.why);
+      env.describeHits?.set(card, hit);
     }
     if (q.fetches) {
       let rank;
       // env.fetchFound: the ranks a search's slices worked out (fetchRanksTask).
-      if (env.fetchMode === 'starters' || env.fetchMode === 'ideas') { const found = env.fetchFound?.get(card) || (env.fetchMode === 'ideas' ? ideaRank(card, env.fetchTarget, env.starterVia || [], env.ideaVia || []) : starterRank(card, env.fetchTarget, env.starterVia || [])); rank = found.rank; if (found.how) { env.starterSteps?.set(card, found.via || null); env.starterHow?.set(card, found.how); } }
+      if (env.fetchMode === 'starters' || env.fetchMode === 'ideas') { const found = env.deckFound?.get(card.name) || env.fetchFound?.get(card) || (env.fetchMode === 'ideas' ? ideaRank(card, env.fetchTarget, env.starterVia || [], env.ideaVia || []) : starterRank(card, env.fetchTarget, env.starterVia || [])); rank = found.rank; if (found.how) { env.starterSteps?.set(card, found.via || null); env.starterHow?.set(card, found.how); } }
       else if (env.fetchMode === 'support') rank = supportRank(card, env.supportName, env.supportMembers || []);
       else rank = env.fetchFound?.has(card) ? env.fetchFound.get(card) : relatedRank(card, env.fetchTarget, env.fetchMode);
       env.fetchRanks?.set(card, rank); if (rank === Infinity) return false;
@@ -3686,7 +4773,7 @@
   const HISTORY_SIZE = 10;
   let history = [], historyTimer, historyUI = null, restoringHistory = false;
   // The search's own fields; the Access choices (⚙) are a preference, not part of a search.
-  const FIELD_NODES = 'input:not(.dblite-access-options input),select';
+  const FIELD_NODES = 'input:not(.dblite-access-options input,.dblite-genesys-announced input),select';
   function queryState() {
     const fieldsRoot = ui?.querySelector('.dblite-builder-fields');
     if (!fieldsRoot) return null;
@@ -3871,7 +4958,9 @@
     for (const key of ['handCount', 'stackCount']) if (Number.isInteger(saved?.[key]) && saved[key] >= 0 && saved[key] <= 60) soloSettings[key] = saved[key];
     soloSettings.ordered = saved?.ordered === true;
   } catch {}
-  function closeSoloSettings() { soloSettingsPanel?.remove(); soloSettingsPanel = null; soloGear?.setAttribute('aria-expanded', 'false'); }
+  // aria-expanded is written only when it changes: the constructor tick closes these menus every time outside the constructor.
+  const collapsed = button => { if (button && button.getAttribute('aria-expanded') !== 'false') button.setAttribute('aria-expanded', 'false'); };
+  function closeSoloSettings() { soloSettingsPanel?.remove(); soloSettingsPanel = null; collapsed(soloGear); }
   function showSoloSettings() {
     if (soloSettingsPanel) { closeSoloSettings(); return; }
     const panel = soloSettingsPanel = element('section', '', 'dblite-solo-settings');
@@ -3900,7 +4989,7 @@
   document.addEventListener('pointerdown', e => { if (soloSettingsPanel && !soloSettingsPanel.contains(e.target) && e.target !== soloGear) closeSoloSettings(); });
   // ⤢ under the overview: the sizes of the overview, its picture and text, and of the search; the deck takes the rest.
   let overviewButton, overviewPanel;
-  function closeOverviewSettings() { overviewPanel?.remove(); overviewPanel = null; overviewButton?.setAttribute('aria-expanded', 'false'); }
+  function closeOverviewSettings() { overviewPanel?.remove(); overviewPanel = null; collapsed(overviewButton); }
   function showOverviewSettings() {
     if (overviewPanel) { closeOverviewSettings(); return; }
     const panel = overviewPanel = element('section', '', 'dblite-solo-settings dblite-overview-settings');
@@ -3938,7 +5027,7 @@
   const phoneLayout = () => document.documentElement.classList.contains('dbetter-phone');
   // A panel opened from the menu (its own button hidden on a phone) opens beside the menu button.
   const anchorRect = button => (button?.offsetParent || !deckMenuButton?.isConnected ? button : deckMenuButton).getBoundingClientRect();
-  function closeDeckMenu() { deckMenu?.remove(); deckMenu = null; deckMenuButton?.setAttribute('aria-expanded', 'false'); }
+  function closeDeckMenu() { deckMenu?.remove(); deckMenu = null; collapsed(deckMenuButton); }
   function openDeckMenu(root) {
     if (deckMenu) { closeDeckMenu(); return; }
     deckMenu = element('section', '', 'dblite-deck-menu'); deckMenu.setAttribute('role', 'dialog'); deckMenu.setAttribute('aria-label', 'Deck');
@@ -4296,7 +5385,7 @@
   // Board breakers: an effect that destroys, banishes, returns, negates, sends, shuffles, Tributes or takes what the
   // opponent controls, or clears cards from the field (Lightning Storm, Dark Ruler No More, Evenly Matched, Kaiju,
   // Called by the Grave, Hey, Space Trunade!).
-  const BOARD_BREAKER_TEXT = /\b(?:destroy|banish|return|negate|send|shuffle|tribut|take control|change control|gain control)\w*\b[^.;]*?\b(?:your opponent (?:currently )?controls|your opponent's (?:field|side of the field|monsters?|cards?|GY|Graveyard|Main Monster Zones?)|on your opponent's field|(?:cards?|monsters?) (?:on|from) the field)\b|\b(?:your opponent (?:currently )?controls|your opponent's (?:field|monsters?|cards?|GY|Graveyard))\b[^.]*?\b(?:destroy|banish|return|negate|shuffle|take control|change control|gain control)\w*\b|\byour opponent must (?:banish|send|return|shuffle|destroy)\b/i;
+  const BOARD_BREAKER_TEXT = /\b(?:destroy|banish|return|negate|send|shuffle|tribut|take control|change control|gain control)\w*\b[^.;]*?\b(?:your opponent (?:currently )?controls|your opponent's (?:field|side of the field|monsters?|cards?|GY|Graveyard|Main Monster Zones?)|on your opponent's field|(?:cards?|monsters?|Spell\/Trap(?: Cards?)?|Spells?|Traps?) (?:on|from) the field)\b|\b(?:your opponent (?:currently )?controls|your opponent's (?:field|monsters?|cards?|GY|Graveyard)|(?:Spell\/Trap(?: Cards?)?|Spells?|Traps?) (?:on|from) the field)\b[^.]*?\b(?:destroy|banish|return|negate|shuffle|take control|change control|gain control)\w*\b|\byour opponent must (?:banish|send|return|shuffle|destroy)\b|\bfrom either field as (?:Fusion )?Material\b|\bFusion Summon\b[^.]*\busing monsters from either field\b/i;
   // What a 🔗 Starter needs, in the card's words, when it is one more card: "If you control an "Artmage", "DoomZ", or
   // "Elfnote" card", "If a "Power Patron" card is on the field", "discard 1 Spell/Trap", "reveal 1 "Artmage" monster in
   // your hand", "Tribute 1 Fairy monster". The quoted names and the kind decide which deck cards fill it; null when the
@@ -4326,57 +5415,129 @@
   // - Brick: a monster with none of these that cannot reach the field from the hand (no Normal Summon, no Special Summon
   //   of itself, no Pendulum Zone), and no partner of a 🔗 Starter.
   // Not read: plays through "added to the Extra Deck face-up" (Power Patron), a monster banished, cards in the GY. Returns
-  // { starters, handtraps, bricks, normals: [names], pairs: { name: [partner names] } }.
-  function suggestOddsRoles(cards) {
-    const unique = [...new Map(cards.filter(card => card?.name).map(card => [card.name, card])).values()];
-    const copies = name => cards.filter(card => card?.name === name).length;
-    const out = { starters: [], handtraps: [], bricks: [], normals: [], pairs: {} };
-    const archetypeCount = new Map();
-    for (const card of unique) for (const name of archetypesOf(card)) archetypeCount.set(name, (archetypeCount.get(name) || 0) + 1);
-    const engine = card => archetypesOf(card).some(name => archetypeCount.get(name) >= 3);
-    const partnered = new Set();
-    const onField = card => card.card_type === 'Spell' && ['Continuous', 'Field'].includes(card.type);
-    const fieldOnly = need => !String(need).replace(/\b(?:Once,?\s*)?while this card is face-up on the field\b|\bduring your Main Phase\b|\bonce per turn\b/gi, ' ').replace(/[\s,.:;]+/g, '');
-    for (const card of unique) {
-      if (extraDeckMonster(card) || card.card_type === 'Skill') continue;
-      const text = `${card.effect || ''} ${card.pendulum_effect || ''}`;
-      // Its Normal Summon is the play: "If this card is Normal Summoned", "this Normal Summoned/Set card", "Tribute Summon this card".
-      if (card.card_type === 'Monster' && (NORMAL_SUMMON_TEXT.test(card.effect || '') || /\bthis Normal Summoned(?:\/Set)? card\b|\bTribute Summon this card\b/i.test(card.effect || ''))) out.normals.push(card.name);
-      const targets = unique.filter(target => target.name !== card.name && target.card_type !== 'Skill');
-      const ways = targets.flatMap(target => accessPhrases(card, target).filter(phrase => fetchRank(target, phrase) < Infinity && summonsAlone(phrase, target) && !chanceOf(phrase.effect)).map(phrase => ({ target, phrase })));
-      let sure = targets.find(target => { const found = directRank(card, target); return found.rank < Infinity && !found.how?.chance; });
-      if (!sure && onField(card)) sure = ways.find(({ phrase }) => fieldOnly(effectNeed(card, phrase, 'hand', '', true)))?.target;
-      const partners = new Set(); let anyCard = false;
-      const selfCost = card.card_type === 'Monster' && (card.effect || '').match(/\bSpecial Summon this card \(from your hand\)[^.]*?\bby (sending|discarding|banishing|revealing|Tributing|returning) (1|one|a|an) ([^.;]*?)(?:\s+(?:from|in|to)\b|[.;,])/i);
-      if (!sure) for (const { phrase } of ways) {
-        const said = effectNeed(card, phrase, 'hand', '', true), own = selfCost && /\bSummon/i.test(said) ? partnerNeed(`${selfCost[1].replace(/ing$/, '').replace(/^send$/i, 'send').replace(/^Tribut$/i, 'Tribute')} 1 ${selfCost[3]}`) : null;
-        const need = own || partnerNeed(said);
-        if (need?.any) { anyCard = true; break; }
-        for (const other of unique) {
-          if (other.name === card.name && copies(card.name) < 2 || partners.has(other.name) || extraDeckMonster(other)) continue;
-          if (effectUse(card, phrase, 'hand', '', true, null, [other]) || need?.fits(other)) partners.add(other.name);
+  // { starters, handtraps, bricks, normals: [names], pairs: { name: [partner names] }, why: { name: reason } }.
+  function suggestOddsRoles(cards, lines = []) {
+    // Suggest always reads every default action, independently of the player's Access settings.
+    const previous = { main: accessActions.main, extra: accessActions.extra };
+    accessActions.main = new Set(ACCESS_DEFAULT.main); accessActions.extra = new Set(ACCESS_DEFAULT.extra);
+    try {
+      const unique = [...new Map(cards.filter(card => card?.name).map(card => [card.name, card])).values()];
+      const copies = name => cards.filter(card => card?.name === name).length;
+      const out = { starters: [], handtraps: [], bricks: [], normals: [], pairs: {}, why: {} };
+      const reasons = new Map(unique.map(card => [card.name, {}])), lineNotes = new Map();
+      const archetypeCount = new Map();
+      for (const card of unique) for (const name of archetypesOf(card)) archetypeCount.set(name, (archetypeCount.get(name) || 0) + 1);
+      const engine = card => archetypesOf(card).some(name => archetypeCount.get(name) >= 3);
+      const quotesDeck = card => {
+        const own = indexedText(card).name, archetypes = archetypesOf(card).map(normalize);
+        const quoted = [...quoteText(`${card.effect || ''}\n${card.pendulum_effect || ''}`).matchAll(/"([^"]+)"/g)].map(m => normalize(m[1]))
+          .filter(name => !own.includes(name) && !archetypes.includes(name));
+        return unique.some(other => other.name !== card.name && quoted.some(part => indexedText(other).name.some(name => name === part || namePart(name, part)) || archetypesOf(other).some(name => normalize(name) === part)));
+      };
+      const partnered = new Set();
+      const onField = card => card.card_type === 'Spell' && ['Continuous', 'Field'].includes(card.type);
+      const fieldOnly = need => !String(need).replace(/\b(?:Once,?\s*)?while this card is face-up on the field\b|\bduring your Main Phase\b|\bonce per turn\b/gi, ' ').replace(/[\s,.:;]+/g, '');
+      // The target must have its own effect as a Continuous Spell, rather than place another monster there.
+      const starterPlay = (target, phrase) => !(target.card_type === 'Monster' && phrase.action === 'set' && /\bplace\b[^.;]*\bSpell (?:&|and) Trap Zone\b/i.test(phrase.clause || phrase.effect?.text || '') && !/\b(?:if|while) this card[^.;:]*\b(?:treated as|as|is) a Continuous Spell\b/i.test(target.effect || ''));
+      const actionText = ({ target, phrase }) => ({ add: `adds ${target.name}`, summon: `Special Summons ${target.name}`, set: `Sets ${target.name}`, send: `sends ${target.name} to the GY`, banish: `banishes ${target.name}` })[phrase.action];
+      for (const card of unique) {
+        if (extraDeckMonster(card) || card.card_type === 'Skill') continue;
+        const text = `${card.effect || ''} ${card.pendulum_effect || ''}`, why = reasons.get(card.name);
+        // Its Normal Summon is the play: a Summon trigger, a Normal Summoned/Set card, or a Tribute Summon.
+        if (card.card_type === 'Monster' && (NORMAL_SUMMON_TEXT.test(card.effect || '') || /\bthis Normal Summoned(?:\/Set)? card\b|\bTribute Summon this card\b/i.test(card.effect || ''))) {
+          out.normals.push(card.name);
+          why.normals = NORMAL_SUMMON_TEXT.test(card.effect || '') ? 'NS: has an effect when Normal Summoned' : 'NS: its play needs the Normal Summon';
+        }
+        const targets = unique.filter(target => target.name !== card.name && target.card_type !== 'Skill');
+        const ways = targets.flatMap(target => accessPhrases(card, target).filter(phrase => starterPlay(target, phrase) && fetchRank(target, phrase) < Infinity && summonsAlone(phrase, target) && !chanceOf(phrase.effect)).map(phrase => ({ target, phrase })));
+        let sure = null, onceActive = false;
+        for (const target of targets) {
+          const found = directRank(card, target, phrase => starterPlay(target, phrase));
+          if (found.rank < Infinity && !found.how?.chance) { sure = { target, phrase: { action: found.how.action } }; break; }
+        }
+        if (!sure && onField(card)) { sure = ways.find(({ phrase }) => fieldOnly(effectNeed(card, phrase, 'hand', '', true))); onceActive = !!sure; }
+        const partners = new Set(); let anyCard = null, partnerWay = null;
+        const selfCost = card.card_type === 'Monster' && (card.effect || '').match(/\bSpecial Summon this card \(from your hand\)[^.]*?\bby (sending|discarding|banishing|revealing|Tributing|returning) (1|one|a|an) ([^.;]*?)(?:\s+(?:from|in|to)\b|[.;,])/i);
+        if (!sure) for (const way of ways) {
+          const { phrase } = way;
+          const said = effectNeed(card, phrase, 'hand', '', true), own = selfCost && /\bSummon/i.test(said) ? partnerNeed(`${selfCost[1].replace(/ing$/, '').replace(/^send$/i, 'send').replace(/^Tribut$/i, 'Tribute')} 1 ${selfCost[3]}`) : null;
+          const need = own || partnerNeed(said);
+          if (need?.any) { anyCard = way; break; }
+          for (const other of unique) {
+            if (other.name === card.name && copies(card.name) < 2 || partners.has(other.name) || extraDeckMonster(other)) continue;
+            if (effectUse(card, phrase, 'hand', '', true, null, [other]) || need?.fits(other)) { partners.add(other.name); partnerWay ||= way; }
+          }
+        }
+        if (sure || anyCard) {
+          out.starters.push(card.name);
+          why.starters = sure ? `S: ${onceActive ? 'once active, ' : ''}${actionText(sure)}` : `S: with any other card to pay for it, gets ${anyCard.target.name}`;
+          // Its play needs the Normal Summon when no access effect works without it.
+          const uses = ways.map(({ phrase }) => effectUse(card, phrase, 'hand', '', true)).filter(Boolean);
+          if (uses.length && uses.every(use => use.normal) && !out.normals.includes(card.name)) { out.normals.push(card.name); why.normals = 'NS: its play needs the Normal Summon'; }
+          continue;
+        }
+        if (partners.size) {
+          out.starters.push(card.name); out.pairs[card.name] = [...partners];
+          why.starters = `🔗 S: gets ${partnerWay.target.name} with one of its partners`;
+          for (const name of partners) partnered.add(name);
+          continue;
+        }
+        if (!quotesDeck(card)) {
+          if (card.card_type !== 'Spell' && HAND_TRAP_TEXT.test(text)) { out.handtraps.push(card.name); why.handtraps = 'NE: hand trap'; }
+          else if (!engine(card) && BOARD_BREAKER_TEXT.test(text)) { out.handtraps.push(card.name); why.handtraps = "NE: removes or negates your opponent's cards"; }
         }
       }
-      if (sure || anyCard) {
-        out.starters.push(card.name);
-        // Its play needs the Normal Summon when no effect that gets the deck card works without it.
-        const uses = ways.map(({ phrase }) => effectUse(card, phrase, 'hand', '', true)).filter(Boolean);
-        if (uses.length && uses.every(use => use.normal) && !out.normals.includes(card.name)) out.normals.push(card.name);
-        continue;
+      // A saved line's opening cards: printed ids of its opening hand that a step uses from the hand. A step names a card
+      // by printed id only, so steps on one card (revealed, then Summoned) and on another copy look the same: a printed
+      // id counts as one card, or as many as one step uses at once (2 copies discarded together), up to the copies in
+      // the opening hand. Known limit: a copy drawn or added later with an opening card's id counts as that card.
+      const starts = new Set(['Normal Summon', 'Set monster', 'SS ATK', 'SS DEF', 'Activate ST', 'Activate Field Spell', 'Activate Field Spell 2', 'Activate Pendulum Left', 'Activate Pendulum Right']);
+      for (const line of lines) {
+        if (!Array.isArray(line?.hand) || !Array.isArray(line?.steps)) continue;
+        const refs = step => [...Object.values(step.c || {}), ...(step.cs || []), ...(step.o || []).map(o => o.r)];
+        const inHand = new Map(), most = new Map(), names = new Map(); let starterId = null;
+        for (const id of line.hand) inHand.set(id, (inHand.get(id) || 0) + 1);
+        for (const step of line.steps) {
+          const here = new Map();
+          for (const ref of refs(step)) if (ref?.f === 'hand' && inHand.has(ref.i)) { here.set(ref.i, (here.get(ref.i) || 0) + 1); names.set(ref.i, ref.n); if (starterId == null && starts.has(step.p)) starterId = ref.i; }
+          for (const [id, n] of here) most.set(id, Math.min(inHand.get(id), Math.max(most.get(id) || 0, n)));
+        }
+        // Its steps also name Extra Deck monsters, Tokens and Deck cards: only its opening cards must be in this Main Deck.
+        if ([...names.values()].some(n => !reasons.has(n))) continue;
+        const used = []; let starter = null;
+        for (const [id, n] of most) for (let k = 0; k < n; k++) { const opening = { name: names.get(id) }; used.push(opening); if (id === starterId && !starter) starter = opening; }
+        if (used.length >= 3) {
+          for (const [i, card] of used.entries()) {
+            const note = `in your line “${line.name}” with ${used.filter((_, j) => j !== i).map(c => c.name).join(', ')}`;
+            const notes = lineNotes.get(card.name) || []; if (!notes.includes(note)) notes.push(note); lineNotes.set(card.name, notes);
+          }
+          continue;
+        }
+        if (!starter) continue;
+        const name = starter.name, why = reasons.get(name);
+        if (used.length === 1) {
+          if (!out.starters.includes(name)) out.starters.push(name);
+          delete out.pairs[name]; why.starters = `S: starts your line “${line.name}”`;
+        } else if (used.length === 2 && !(out.starters.includes(name) && !out.pairs[name]?.length)) {
+          const partner = used.find(c => c !== starter).name;
+          if (!out.starters.includes(name)) out.starters.push(name);
+          out.pairs[name] = [...new Set([...(out.pairs[name] || []), partner])]; partnered.add(partner);
+          why.starters = `🔗 S: your line “${line.name}” uses it with ${partner}`;
+        } else continue;
+        out.handtraps = out.handtraps.filter(n => n !== name); delete why.handtraps;
       }
-      if (partners.size) {
-        out.starters.push(card.name); out.pairs[card.name] = [...partners];
-        for (const name of partners) partnered.add(name);
-        continue;
+      // Partners as the pairs stand now: a later one-card line may have made a 🔗 Starter a plain one.
+      const roled = new Set([...out.starters, ...out.handtraps, ...Object.values(out.pairs).flat()]);
+      const handEffect = /\b(?:if|while) this card is in your hand\b|\bthis card (?:is )?in your hand(?: or (?:GY|Graveyard))?\b|\bdiscard this card\b|\b(?:send|banish|reveal|Tribute|shuffle|return) this card (?:from|in) your hand\b|\bthis card in your hand or (?:GY|Graveyard)\b/i;
+      for (const card of unique) {
+        if (roled.has(card.name) || card.card_type !== 'Monster' || extraDeckMonster(card) || card.pendulum || handEffect.test(`${card.effect || ''} ${card.pendulum_effect || ''}`)) continue;
+        if (!normalSummonable(card) && !selfSummon(card).hand) { out.bricks.push(card.name); reasons.get(card.name).bricks = "B: a monster that can't reach the field from the hand"; }
       }
-      if (card.card_type !== 'Spell' && HAND_TRAP_TEXT.test(text) || !engine(card) && BOARD_BREAKER_TEXT.test(text)) out.handtraps.push(card.name);
+      for (const card of unique) out.why[card.name] = [...ODDS_ROLES.map(([key]) => reasons.get(card.name)[key]).filter(Boolean), ...(lineNotes.get(card.name) || [])].join(' · ');
+      return out;
+    } finally {
+      accessActions.main = previous.main; accessActions.extra = previous.extra;
     }
-    const roled = new Set([...out.starters, ...out.handtraps, ...partnered]);
-    for (const card of unique) {
-      if (roled.has(card.name) || card.card_type !== 'Monster' || extraDeckMonster(card) || card.pendulum) continue;
-      if (!normalSummonable(card) && !selfSummon(card).hand) out.bricks.push(card.name);
-    }
-    return out;
   }
   function ruleText(rule) {
     // "1+ play and 1+ play" is "2+ plays": at-least parts of one role add up.
@@ -4391,9 +5552,10 @@
     }).join(' and ').replace(/^./, c => c.toUpperCase());
   }
   const oddsGrade = p => p >= .95 ? [5, 'very stable'] : p >= .9 ? [4, 'stable'] : p >= .8 ? [3, 'fair'] : p >= .65 ? [2, 'shaky'] : [1, 'bricky'];
-  let oddsWatch = 0;
+  // oddsUnresize: lets the open menu's resize listener and its pending placement go (audit, 2026-11-28: kept until the next resize).
+  let oddsWatch = null, oddsUnresize = null;
   function closeOdds() {
-    clearInterval(oddsWatch); oddsWatch = 0;
+    oddsWatch?.(); oddsWatch = null; oddsUnresize?.(); oddsUnresize = null;
     oddsPanel?.remove(); oddsPanel = null; oddsButton?.setAttribute('aria-expanded', 'false');
     document.querySelectorAll('.dblite-odds-badge').forEach(n => n.remove());
     document.getElementById('deck_constructor')?.classList.remove('dblite-odds-open');
@@ -4422,6 +5584,7 @@
   }
   function showOdds() {
     if (oddsPanel) { closeOdds(); return; }
+    if (sidingPanel) closeSiding();
     const name = window.deck?.data || 'This deck';
     closeSoloSettings(); closeDeckChat();
     const panel = oddsPanel = element('section', '', 'dblite-solo-settings dblite-odds');
@@ -4431,7 +5594,7 @@
     const score = element('div', '', 'dblite-odds-score'), summary = element('div', '', 'dblite-odds-summary');
     const tools = element('div', '', 'dblite-odds-tools'), suggest = element('button', 'Suggest roles'), clear = element('button', 'Clear roles');
     suggest.type = clear.type = 'button';
-    suggest.title = 'Cards you gave roles in other decks keep those roles. For the others: mark as Starters the deck cards that search or Special Summon another card of this deck from the Deck, as Non-engine the hand traps (cards used from the hand on the opponent\'s turn), and as Normal Summons the monsters with an effect when Normal Summoned';
+    suggest.title = 'Cards you gave roles in other decks keep those roles. For the others, uses this deck\'s saved Combo lines and reads the cards for Starters, Non-engine, Bricks and Normal Summons. Shows why under each card.';
     tools.append(suggest, clear);
     const builder = element('details', '', 'dblite-odds-builder'), list = element('div', '', 'dblite-odds-list'), size = element('p', '', 'dblite-odds-size');
     const sample = element('div', '', 'dblite-odds-sample');
@@ -4456,6 +5619,7 @@
     const marks = oddsMarks(), own = marks[name] ||= {};
     for (const [key] of ODDS_ROLES) own[key] = Array.isArray(own[key]) ? own[key] : [];
     own.pairs = own.pairs && typeof own.pairs === 'object' ? own.pairs : {};
+    own.why = own.why && typeof own.why === 'object' && !Array.isArray(own.why) ? own.why : {};
     own.conditions = (Array.isArray(own.conditions) ? own.conditions : []).filter(c => Array.isArray(c?.rule) && c.rule.every(([role, op]) => ODDS_ROLES.some(([key]) => key === role) && (role !== 'starters' || op === 'min')));
     // Cards this deck has its own roles for; the others take the roles they have in your other decks.
     const known = new Set(Array.isArray(own.known) ? own.known : [...ODDS_ROLES.flatMap(([key]) => own[key]), ...Object.keys(own.pairs)]);
@@ -4591,10 +5755,10 @@
     let openPicker = null;
     function row({ card, n }) {
       const line = element('div', '', 'dblite-odds-row'), label = element('span', `${n} × ${card.name}`), cut = element('small'), add = element('small');
-      const needsLine = element('em', '', 'dblite-odds-needs');
+      const needsLine = element('em', '', 'dblite-odds-needs'), whyLine = element('em', '', 'dblite-odds-why');
       const buttons = ODDS_ROLES.map(([key, , , letter, title]) => {
         const button = element('button', letter); button.type = 'button'; button.title = title; button.dataset.role = key;
-        button.onclick = () => { const set = new Set(own[key]); if (set.has(card.name)) set.delete(card.name); else set.add(card.name); own[key] = [...set]; save(); remember(card.name); sync(); update(); };
+        button.onclick = () => { const set = new Set(own[key]); if (set.has(card.name)) set.delete(card.name); else set.add(card.name); own[key] = [...set]; delete own.why[card.name]; save(); remember(card.name); sync(); update(); };
         return button;
       });
       // A two-card starter: pick the cards it needs one of in the hand (another copy of itself included).
@@ -4603,7 +5767,7 @@
       const choices = () => [...counts.values()].filter(other => other.card.name !== card.name || other.n > 1).map(other => other.card);
       const setPartners = names => {
         if (names.size) { own.pairs[card.name] = [...names]; if (!own.starters.includes(card.name)) own.starters = [...own.starters, card.name]; } else delete own.pairs[card.name];
-        save(); remember(card.name); sync(); update(); drawPicker();
+        delete own.why[card.name]; save(); remember(card.name); sync(); update(); drawPicker();
       };
       // Whole groups at once: "needs a Spell/Trap", "needs another Artmage monster".
       function drawPicker() {
@@ -4632,6 +5796,7 @@
         pair.setAttribute('aria-pressed', String(!!needs.length));
         needsLine.textContent = needs.length ? 'needs 1 of: ' + needs.map(p => p === card.name ? 'another copy' : p).join(', ') + (own.starters.includes(card.name) ? '' : ' (when marked S)') : '';
         needsLine.hidden = !needs.length;
+        whyLine.textContent = own.why[card.name] || ''; whyLine.hidden = !whyLine.textContent;
       };
       line.refresh = () => {
         const base = stability(); if (!base) { cut.textContent = add.textContent = ''; delete line.dataset.stale; return; }
@@ -4644,7 +5809,7 @@
         delete line.dataset.stale;
       };
       label.addEventListener('mouseenter', () => { if (typeof window.previewFront === 'function' && window.jQuery) window.previewFront(window.jQuery('<div>').data({ ...card, effect: card.effect || '', pendulum_effect: card.pendulum_effect || '' })); });
-      line.append(...buttons, pair, label, cut, add, needsLine, picker); sync(); return line;
+      line.append(...buttons, pair, label, cut, add, needsLine, whyLine, picker); sync(); return line;
     }
     function render() {
       const head = element('div', '', 'dblite-odds-row dblite-odds-row-head'); head.append(...ODDS_ROLES.map(([, , , letter]) => element('span', letter)), element('span', '🔗'), element('span', 'Card'), element('span', '−1 copy'), element('span', '+1 copy'));
@@ -4691,28 +5856,45 @@
     sample.append(sampleTools, sampleResult);
     suggest.onclick = () => {
       const cards = [...counts.values()].map(item => item.card), lib = library(), fromDecks = new Set(cards.filter(card => lib[card.name]).map(card => card.name));
-      const read = suggestOddsRoles(deck);
+      const lines = [];
+      try {
+        const saved = JSON.parse(localStorage.getItem('dblite-solo-lines') || 'null');
+        // This deck's lines, and those saved under "Solo" (a Solo not started from the deck constructor): a line counts
+        // only when all its opening cards are in this deck (suggestOddsRoles).
+        if (saved?.v === 1) for (const key of new Set([name, 'Solo'])) for (const line of Array.isArray(saved.decks?.[key]) ? saved.decks[key] : []) {
+          try { lines.push(window.DBLiteLine?.check ? window.DBLiteLine.check(line) : line); } catch { /* Skip a damaged line. */ }
+        }
+      } catch { /* Saved lines are optional. */ }
+      const read = suggestOddsRoles(deck, lines);
       for (const card of cards) {
         for (const [key] of ODDS_ROLES) own[key] = own[key].filter(n => n !== card.name);
         delete own.pairs[card.name];
-        if (fromDecks.has(card.name)) { takeFrom(lib, card.name); continue; }
+        // Your roles from other decks stay; the reason says whether the reading agrees with them.
+        if (fromDecks.has(card.name)) {
+          takeFrom(lib, card.name);
+          const kept = ODDS_ROLES.map(([key]) => key).filter(key => own[key].includes(card.name)), suggested = ODDS_ROLES.map(([key]) => key).filter(key => read[key].includes(card.name));
+          const same = kept.join() === suggested.join() && (own.pairs[card.name] || []).slice().sort().join() === (read.pairs[card.name] || []).slice().sort().join();
+          own.why[card.name] = same && read.why[card.name] ? read.why[card.name] : same ? '' : 'Your roles from other decks · Suggest would say: ' + (read.why[card.name] || 'no role');
+          continue;
+        }
+        own.why[card.name] = read.why[card.name] || '';
         for (const [key] of ODDS_ROLES) if (read[key].includes(card.name)) own[key].push(card.name);
         if (read.pairs[card.name]) own.pairs[card.name] = read.pairs[card.name];
       }
       save(); render();
     };
-    clear.onclick = () => { for (const [key] of ODDS_ROLES) own[key] = []; own.pairs = {}; save(); render(); };
+    clear.onclick = () => { for (const [key] of ODDS_ROLES) own[key] = []; own.pairs = {}; own.why = {}; save(); render(); };
     render();
     showTab(ODDS_ROLES.some(([key]) => own[key].length) ? oddsTab : cardsTab);
     for (const type of ['keydown', 'keyup', 'keypress', 'mousedown', 'click', 'wheel']) panel.addEventListener(type, event => { event.stopPropagation(); if (type === 'keydown' && event.key === 'Escape') { event.preventDefault(); closeOdds(); oddsButton.focus(); } });
     document.body.append(panel);
     document.getElementById('deck_constructor')?.classList.add('dblite-odds-open');
     placeOdds(panel);
-    let resizing = 0; const onResize = () => { clearTimeout(resizing); resizing = setTimeout(() => oddsPanel === panel ? placeOdds(panel) : removeEventListener('resize', onResize), 150); };
-    addEventListener('resize', onResize);
+    let resizing = 0; const onResize = () => { clearTimeout(resizing); if (!document.hidden) resizing = setTimeout(() => { if (!document.hidden && oddsPanel === panel) { placeOdds(panel); queueBuilderRefresh(); } }, 150); };
+    addEventListener('resize', onResize); oddsUnresize = () => { clearTimeout(resizing); removeEventListener('resize', onResize); };
     // The menu follows the deck as you build it, and the window as it resizes.
     let seen = deck.map(c => c.name).join('\n');
-    oddsWatch = setInterval(() => {
+    oddsWatch = watchDeckPanel(() => {
       if (oddsPanel !== panel) return;
       if (!panel.isConnected || window.currentLabel !== 'deck_constructor' || (window.deck?.data || 'This deck') !== name) { closeOdds(); return; }
       const now = mainDeck().map(c => c.name).join('\n');
@@ -4721,7 +5903,7 @@
         const first = document.querySelector('.deck_cards .dblite-odds-badge')?.parentElement, m = first && /matrix\(([^)]+)\)/.exec(getComputedStyle(first).transform)?.[1].split(',')[0];
         if (document.querySelectorAll('.deck_cards .dblite-odds-badge').length !== badgeCount || first && String(Number(m)) !== badgeScale) paintBadges();
       }
-    }, 700);
+    });
   }
   // A floating menu closes on a click outside it; the docked one stays while you build the deck.
   document.addEventListener('pointerdown', e => { if (oddsPanel && !oddsPanel.classList.contains('dblite-odds-docked') && !oddsPanel.contains(e.target) && e.target !== oddsButton) closeOdds(); });
@@ -4734,6 +5916,7 @@
     const showStatus = text => { status.textContent = text; soloButton.title = text || 'Save this deck if needed and launch Solo Mode'; };
     soloButton.onclick = () => {
       if (practicePlan || window.currentLabel !== 'deck_constructor') return;
+      try { noteDeckPictures(); } catch { /* Only a head start for the duel view. */ }
       const ids = (window.deck_filled_arr || []).map(c => Number(c.data('id')));
       const settings = { ...soloSettings }, needed = (settings.ordered ? settings.handCount : 0) + settings.stackCount;
       if (!ids.length || settings.handCount + settings.stackCount > ids.length || ids.slice(0,needed).some(id=>!id)) { showStatus('Hand and top-deck stack must fit in the Main Deck.'); return; }
@@ -4749,9 +5932,13 @@
         // Native navigation selects and verifies the default deck synchronously.
         // Select this deck from the outset so an outstanding verification response
         // cannot apply the default deck's legality to the constructor deck.
-        const preferred = window.default_deck;
-        try { window.default_deck = window.deck.data; window.gotoDuelRoom(); }
-        finally { window.default_deck = preferred; }
+        // DuelingBook picks the deck named default_deck (the last of that name): with two decks of one name, Solo opened
+        // the other one and stopped in the Duel Room (user report, 2026-11-15). Other decks of this name get another
+        // name in memory for this synchronous call only; their option text comes from their label, not this name.
+        const preferred = window.default_deck, twins = new Map();
+        for (const other of window.decks || []) if (other && other !== window.deck && other.data === window.deck.data) twins.set(other, other.data);
+        try { for (const other of twins.keys()) other.data = '\u0000dblite-other-deck'; window.default_deck = window.deck.data; window.gotoDuelRoom(); }
+        finally { window.default_deck = preferred; for (const [other, data] of twins) other.data = data; }
         advancePractice();
       };
       plan.launch = launch;
@@ -4802,8 +5989,84 @@
     [format, type].forEach((select, i) => { if (previous[i] >= 0) { if (typeof select.selectedIndex === 'function') select.selectedIndex(previous[i]); else select.prop('selectedIndex', previous[i]); } });
     if (practicePlan === plan && !window.hosting && !window.duel_active) cancelPractice('DuelingBook could not start Solo. Check its message and try again.');
   }
+  const STEP_KEY = 'spellspeed-starter-steps', readerURL = document.currentScript?.src;
+  let starterDepth = 2, deckWorker = null, preparedDeck = '', deckCatalog, deckPrints = new Map(), deckRequest, deckToken = 0;
+  try { const depth = Number(localStorage.getItem(STEP_KEY)); if ([3, 4].includes(depth)) starterDepth = depth; } catch {}
+  const clearDeckRequest = () => { clearTimeout(deckRequest?.timer); deckRequest = null; };
+  function stopDeckWorker() {
+    clearDeckRequest(); deckWorker?.terminate(); deckWorker = null; preparedDeck = ''; deckCatalog = null; deckPrints = new Map();
+  }
+  function prepareStarterDeck() {
+    const ids = list => (list || []).map(front => Number(front?.data?.('id'))).filter(Boolean).sort((a, b) => a - b);
+    const main = ids(window.deck_filled_arr), extra = ids(window.extra_filled_arr);
+    if (!main.length) { if (preparedDeck) stopDeckWorker(); return false; }
+    const actions = { main: [...accessActions.main], extra: [...accessActions.extra] };
+    const key = JSON.stringify([window.cards_fingerprint, main, extra, actions]);
+    if (key === preparedDeck && deckCatalog === window.Cards) return false;
+    stopDeckWorker();
+    preparedDeck = key; deckCatalog = window.Cards;
+    const cards = [...new Set([...main, ...extra])].map(id => catalogCard(id)).filter(Boolean);
+    deckPrints = new Map(cards.map(c => [c.name, c]));
+    if (!readerURL || !window.Worker || cards.length !== new Set([...main, ...extra]).size) return true;
+    const canonicalIds = list => list.map(id => deckPrints.get(catalogCard(id).name).id);
+    // The page and the extension have different origins. Start a page-owned worker, importing
+    // only the two packaged, web-accessible scripts from the constructor's own URL.
+    const scripts = [readerURL, new URL('starters-worker.js', readerURL).href].map(url => JSON.stringify(url));
+    const address = URL.createObjectURL(new Blob(['self.window=self;importScripts(' + scripts.join(',') + ');'], { type: 'text/javascript' }));
+    try {
+      const worker = deckWorker = new Worker(address);
+      worker.onmessage = ({ data }) => {
+        if (data.type !== 'result' || data.token !== deckRequest?.token || worker !== deckWorker || deckRequest.done) return;
+        if (Date.now() < deckRequest.deadline) deckRequest.result = data.result;
+        if (data.done || Date.now() >= deckRequest.deadline) finishDeckRequest(deckRequest);
+      };
+      worker.onerror = event => {
+        console.warn('Spellspeed Starters worker:', event.message);
+        if (worker !== deckWorker) return;
+        worker.terminate(); deckWorker = null;
+        if (deckRequest) { deckRequest.failed = true; finishDeckRequest(deckRequest); }
+      };
+      worker.postMessage({ type: 'prepare', key, deck: { cards: [...deckPrints.values()], main: canonicalIds(main), extra: canonicalIds(extra), actions } });
+    } catch (error) { console.warn('Spellspeed Starters worker:', error); }
+    finally { URL.revokeObjectURL(address); }
+    return true;
+  }
+  function finishDeckRequest(request) {
+    if (deckRequest !== request || request.done) return;
+    request.done = true; clearTimeout(request.timer); run();
+  }
+  function requestStarters() {
+    const reverse = reverseOf(controls.fetches?.value);
+    if (reverse?.mode !== 'starters') { clearDeckRequest(); return; }
+    prepareStarterDeck();
+    const targetId = deckPrints.get(catalogCard(reverse.id)?.name)?.id;
+    if (targetId == null) { clearDeckRequest(); return; }
+    if (deckRequest?.result.targetId === targetId && deckRequest.result.requestedDepth === starterDepth) return;
+    clearDeckRequest();
+    const request = deckRequest = { token: ++deckToken, deadline: Date.now() + 300, done: !deckWorker, failed: !deckWorker,
+      result: { targetId, requestedDepth: starterDepth, completedDepth: 0, partial: true, lines: [] } };
+    if (!deckWorker) return;
+    request.timer = setTimeout(() => finishDeckRequest(request), 300);
+    deckWorker.postMessage({ type: 'search', token: request.token, deadline: request.deadline, targetId, depth: starterDepth });
+  }
+  function deckStarterRanks() {
+    if (!deckRequest) return null;
+    const found = new Map([...deckPrints.keys()].map(name => [name, { rank: Infinity }]));
+    for (const line of deckRequest.result.lines) {
+      const name = catalogCard(line.starterId).name, previous = found.get(name);
+      if (previous.how) { previous.how.lines.push(line); continue; }
+      const first = line.steps[0], last = line.steps.at(-1), via = line.depth > 1 && catalogCard(first.targetId);
+      const move = !via ? 'direct' : first.action === 'material' ? 'material' : first.destination === 'destroyed' ? 'destroy' : 'get';
+      found.set(name, { rank: (line.depth === 1 ? -10 : line.depth) + (line.certainty === 'chance' ? 30 : 0), via,
+        how: { move, lines: [line], kind: first.kind, with: first.helper && catalogCard(first.helper.targetId),
+          alone: first.helper && !first.materials.includes(first.sourceCopy), action: last.action,
+          self: last.setup === 'destroy self', chance: line.chanceConditions.join(', ') } });
+    }
+    return found;
+  }
   function environment() {
-    const ban = window.getBanlist(window.banlists.val());
+    const ban = window.getBanlist(window.banlists.val()), raw = controls.describe?.value.trim();
+    const description = raw ? cachedRanks('describe:' + raw) : null;
     return {
       favorites: window.favorites || [], pools: { 4: window.GoatCards, 5: window.EdisonCards, 6: window.SpeedCards, 9: window.favorites },
       fetchTarget: reverseOf(controls.fetches?.value)?.mode !== 'support' && reverseOf(controls.fetches?.value) ? catalogCard(reverseOf(controls.fetches.value).id) : null,
@@ -4811,13 +6074,13 @@
         const reverse = reverseOf(controls.fetches?.value), target = FETCH_MODES.includes(reverse?.mode) && catalogCard(reverse.id);
         const ranks = target && cachedRanks(fetchKey(reverse.mode, target));
         if (reverse?.mode === 'access') return { fetchFound: ranks?.found };
-        if (reverse?.mode === 'starters') return { starterVia: ranks?.via || starterVia(target), fetchFound: ranks?.found, starterSteps: new Map(), starterHow: new Map() };
+        if (reverse?.mode === 'starters') return { deckFound: deckStarterRanks(), starterVia: ranks?.via || starterVia(target), fetchFound: ranks?.found, starterSteps: new Map(), starterHow: new Map() };
         if (reverse?.mode === 'ideas') return { starterVia: ranks?.via || starterVia(target), ideaVia: ranks?.steps || ideaVia(target), fetchFound: ranks?.found, starterSteps: new Map(), starterHow: new Map() };
         if (reverse?.mode === 'support') return { supportName: reverse.id, supportMembers: archetypeMembers(reverse.id) };
         return {};
       })(),
-      fetchMode: reverseOf(controls.fetches?.value)?.mode, fetchRanks: new Map(), lab: labOf(controls.lab?.value), labRanks: new Map(), describeRanks: new Map(), describeWhy: new Map(),
-      describeFound: controls.describe?.value.trim() ? cachedRanks('describe:' + controls.describe.value.trim())?.found : undefined,
+      fetchMode: reverseOf(controls.fetches?.value)?.mode, fetchRanks: new Map(), lab: labOf(controls.lab?.value), labRanks: new Map(), describeHits: new Map(),
+      describeFound: description?.found, describeUsePlayerIndex: description?.usePlayerIndex,
       legal: c => ban.id === 173 || window.getLegality(c.id, c.tcg, c.ocg, c.tcg_date, c.ocg_date, c.card_type === 'Skill' || c.rush) !== 0,
       points: c => window.getPoints(c.id) ?? 0,
       limit: (c, pool, limit) => pool === 7 ? limit === 3 || (c.ocg_limit ?? 3) === limit || c.rush === 2 && limit === 1
@@ -4838,27 +6101,33 @@
     try { q.phrase = JSON.parse(controls.phrase.value || 'null'); } catch { q.phrase = null; }
     return q;
   }
-  function search() {
+  function search(keepPage = false) {
     if (!active || !window.cards_fingerprint || !Array.isArray(window.Cards)) return;
+    nameRanks();
     query = read();
     query.nameTerms = terms(query.name, query.nameMode); query.effectTerms = terms(query.effect, query.effectMode);
-    if (query.pointsEnabled && !window.GenesysCards?.length) { controls.status.textContent = 'Points list is still loading.'; return; }
-    query.described = query.describe.trim() ? describeRead(query.describe) : null;
+    if (query.pointsEnabled && !window.GenesysCards?.length) { setSearchStatus('Points list is still loading.'); return; }
+    query.described = query.describe.trim() ? describeRead(query.describe, environmentCache.describeUsePlayerIndex ?? !!playerIndex()) : null;
     renderDescribe(query.described);
     // One row per card: DuelingBook's catalog has 258 names twice with the same passcode (Fusion Deployment 10631 and 17150),
     // which listed them twice in every search, Starters and Ideas included (playtest F8; 0.9.4).
     const prints = new Set();
+    const gone = query.fetches ? removedResults.get(query.fetches) : null;
     results = window.Cards.filter(c => matches(c, query, environmentCache)).filter(c => {
       const key = `${c.name}\u0000${c.serial_number || c.effect || ''}`;
-      return !prints.has(key) && prints.add(key);
+      return !prints.has(key) && prints.add(key) && !gone?.has(String(c.id));
     });
     // Reverse search: the cards that name it first, then its archetype, mentions, and Type / stat searchers.
     // A description: the cards whose effects name what it asks first, then those that fit any card of that kind.
-    const rank = query.fetches ? environmentCache.fetchRanks : query.lab ? environmentCache.labRanks : query.described?.active ? environmentCache.describeRanks : null;
-    results.sort((a, b) => (rank ? rank.get(a) - rank.get(b) : 0) || compareCards(a, b, query.order, descending));
+    const rank = query.fetches ? environmentCache.fetchRanks : query.lab ? environmentCache.labRanks : null;
+    const hits = query.described?.active && environmentCache.describeHits;
+    results.sort((a, b) => (environmentCache.fetchMode === 'starters' ? Number(!!environmentCache.starterHow.get(a)?.chance) - Number(!!environmentCache.starterHow.get(b)?.chance) : 0)
+      || (rank ? rank.get(a) - rank.get(b) : 0)
+      || (hits ? compareDescribe(a, b, hits.get(a), hits.get(b), query.order, descending, query.described) : compareCards(a, b, query.order, descending)));
     if (query.fetches) syncFetch(results.filter(card => rank.get(card) < ({ support: 0.5, starters: 0, ideas: IDEA_STEP }[reverseOf(query.fetches)?.mode] ?? 3)).length);
     if (query.lab) syncLab(results);
-    page = 1; render();
+    if (!keepPage) page = 1;
+    render();
   }
   // The description's chips; a word still being typed shows faded.
   function renderDescribe(read) {
@@ -4886,37 +6155,82 @@
     controls.describe.value = value.replace(/\s+/g, ' ').trim(); run();
   }
   let environmentCache, fetchJob = null;
-  function run() { clearTimeout(debounce); if (!active || window.currentLabel !== 'deck_constructor') return; syncFetch(); syncLab(); if (!fetchReady()) return; environmentCache = environment(); search(); recordQuery(); renderHistory(); }
+  // Access, Starters, Ideas, Support and Synergy lists: a middle click (the wheel) on a result takes that card out of this
+  // list until ↺ brings it back or the page reloads (user, 2026-11-15: "easily remove extra cards").
+  const removedResults = new Map(); let removedButton = null;
+  document.addEventListener('mousedown', event => {
+    if (event.button !== 1 || !active || window.currentLabel !== 'deck_constructor' || !controls.fetches?.value || !reverseOf(controls.fetches.value)) return;
+    const node = event.target?.closest?.('#deck_constructor .search_card[data-dblite-result]');
+    const index = node ? (window.search_arr || []).findIndex(card => card?.[0] === node) : -1, card = index >= 0 ? window.allCards?.[index] : null;
+    if (!card?.id) return;
+    // No autoscroll, no DuelingBook press.
+    event.preventDefault(); event.stopImmediatePropagation();
+    const key = controls.fetches.value, set = removedResults.get(key) || new Set();
+    set.add(String(card.id)); removedResults.set(key, set);
+    // The same page stays (render keeps it within the pages left).
+    const keep = page; run();
+    if (keep > 1 && results.length) { page = keep; render(); }
+  }, true);
+  function run(keepPage, showEarly = false) {
+    clearTimeout(debounce); debounce = null;
+    if (!active || window.currentLabel !== 'deck_constructor') return;
+    requestStarters(); syncFetch(); syncLab();
+    if (!fetchReady(showEarly)) return;
+    environmentCache = environment(); search(keepPage === true); recordQuery(); renderHistory();
+  }
   // An Access, Starters or Ideas search runs now when its ranks are worked out, or fit in the first slice; else the
   // results are cleared, the pager says "Searching… n%", and run() comes again once the slices end (startFetchJob).
   // Another search meanwhile stops them; the same one (a filter typed) waits for them.
-  function fetchReady() {
+  function fetchReady(showEarly) {
     const reverse = reverseOf(controls.fetches?.value), target = FETCH_MODES.includes(reverse?.mode) ? catalogCard(reverse.id) : null;
     // A description's matches first (describeTask), then a reverse search's ranks; each kept like Access's.
-    const raw = controls.describe?.value.trim() || '', describing = !!raw && !cachedRanks('describe:' + raw);
-    const key = describing ? 'describe:' + raw : target && fetchKey(reverse.mode, target);
+    const raw = controls.describe?.value.trim() || '', rankKey = 'describe:' + raw;
+    const cached = raw && cachedRanks(rankKey), usePlayerIndex = !!playerIndex();
+    const describing = !!raw && (!cached || !showEarly && cached.pendingPlayer && usePlayerIndex);
+    const key = describing ? rankKey : target && fetchKey(reverse.mode, target);
     if (fetchJob && (fetchJob.key !== key || fetchJob.stopped)) { fetchJob.cancel(); fetchJob = null; }
-    if (!key || cachedRanks(key) || window.Cards.length < FETCH_SLICED_FROM) return true;
+    if (!key || !describing && cachedRanks(key) || window.Cards.length < FETCH_SLICED_FROM) return true;
     if (fetchJob) return false;
+    const refresh = describing && !!cached && query?.describe.trim() === raw;
     let finished = false;
     const job = startFetchJob(reverse?.mode, target, key, {
-      task: describing ? describeTask(raw) : null,
+      task: describing ? describeTask(raw, usePlayerIndex) : null,
       valid: () => active && window.currentLabel === 'deck_constructor',
-      progress: running => { if (fetchJob === running) controls.status.textContent = searchingText(); },
-      done: ended => { finished = true; if (fetchJob === ended) { fetchJob = null; run(); if (ended.page > 1) { page = ended.page; render(); } } },
+      progress: running => { if (!refresh && fetchJob === running) setSearchStatus(searchingText()); },
+      done: ended => {
+        finished = true;
+        if (fetchJob !== ended) return;
+        fetchJob = null;
+        run(refresh, describing && !usePlayerIndex);
+        if (ended.page > 1) { page = ended.page; render(); }
+        if (describing && !usePlayerIndex && playerIndex()) setTimeout(refreshDescribe, 0);
+      },
       // The catalog changed under it: search again.
       stopped: ended => { if (fetchJob === ended) { fetchJob = null; run(); } }
     });
     if (finished || job.stopped) return finished;
+    if (refresh) { fetchJob = job; job.refresh = true; return false; }
     // Meanwhile no result, and no step or need of the last search in the overview.
     fetchJob = job; results = []; environmentCache = undefined; page = 1; render();
     return false;
   }
   const searchingText = () => `Searching… ${Math.floor(100 * fetchJob.state.done / fetchJob.state.total)}%`;
+  // Keep the pager's space while a sliced search replaces the result count with its progress.
+  function setSearchStatus(count, pages = '') {
+    const { countLabel, pageSeparator, pageLabel } = controls;
+    if (countLabel.textContent !== count) {
+      countLabel.textContent = count;
+      if (pages) countLabel.removeAttribute('title'); else countLabel.title = count;
+    }
+    const separator = pages ? ' · ' : '';
+    if (pageSeparator.textContent !== separator) pageSeparator.textContent = separator;
+    if (pageLabel.textContent !== pages) pageLabel.textContent = pages;
+  }
   const autoColumns = width => Math.max(4, Math.floor((width + 2) / 54));
   // Result card sizes: rows that fit the result area; columns are derived from width.
   // Huge and Giant suit phones, where the scaled stage makes even Very big cards small.
   const SIZE_NAMES = [['xs', 'Very small'], ['s', 'Small'], ['m', 'Medium'], ['l', 'Big'], ['xl', 'Very big'], ['xxl', 'Huge'], ['max', 'Giant']];
+  const APP_ROWS = { xs: 13, s: 11, m: 9, l: 7, xl: 5, xxl: 4, max: 2 };
   const SIZE_ROWS = { xs: 7, s: 6, m: 5, l: 4, xl: 3, xxl: 2, max: 1 };
   // Resizable search panel. The panel's right edge stays where the native/adaptive layout
   // puts it; the splitter on its left edge moves the boundary with the deck area, so the
@@ -5019,15 +6333,15 @@
     if (searchWidth === null) { ui.style.removeProperty('width'); ui.style.removeProperty('left'); }
     else { ui.style.setProperty('width', width + 5 + 'px', 'important'); ui.style.setProperty('left', PANEL_LEFT + baseWidth() - width + 'px', 'important'); }
     applyDeckScale(width); applyOverview();
-    syncResultBackground();
     root?.classList.toggle('dblite-search-resized', searchWidth !== null);
+    syncResultBackground();
     if (resizer) { resizer.setAttribute('aria-valuemin', String(min)); resizer.setAttribute('aria-valuemax', String(max)); resizer.setAttribute('aria-valuenow', String(Math.round(width))); }
   }
   // Grey box behind the results grid: from the panel's bottom to the stage bottom, as wide as the panel.
   // (DuelingBook's own .search_bg sits inside the hidden native search, so it cannot be used.)
   // Down to the bottom of DuelingBook's own results box (#search: top 4, height 630.5).
   const NATIVE_RESULTS_BOTTOM = 634.5;
-  let resultBackground = null, gridBottom = 610;
+  let resultBackground = null;
   function syncResultBackground() {
     const root = document.getElementById('deck_constructor');
     if (!root || !ui || !active || ui.hidden) { resultBackground?.remove(); return; }
@@ -5036,15 +6350,17 @@
     if (resultBackground.parentNode !== root || cards && resultBackground.nextSibling !== cards) root.insertBefore(resultBackground, cards || null);
     const panel = getComputedStyle(ui), top = (parseFloat(panel.top) || 4) + (parseFloat(panel.height) || 300);
     for (const [key, value] of [['position', 'absolute'], ['left', panel.left], ['width', panel.width], ['top', top - 1 + 'px'],
-      ['height', Math.max(0, Math.max(gridBottom + 5, NATIVE_RESULTS_BOTTOM) - top) + 'px'], ['background', panel.backgroundColor], ['border', panel.border],
+      ['height', Math.max(0, NATIVE_RESULTS_BOTTOM - top) + 'px'], ['background', panel.backgroundColor], ['border', panel.border],
       ['border-radius', `0 0 ${panel.borderBottomRightRadius} ${panel.borderBottomLeftRadius}`], ['box-sizing', 'border-box'], ['pointer-events', 'none']])
       resultBackground.style.setProperty(key, value, 'important');
   }
   function setSearchWidth(width, persist) {
     const { min, max } = widthLimits();
-    searchWidth = width === null ? null : Math.round(Math.min(max, Math.max(min, width)));
+    const next = width === null ? null : Math.round(Math.min(max, Math.max(min, width)));
+    const changed = next !== searchWidth;
+    searchWidth = next;
     if (persist) try { if (searchWidth === null) localStorage.removeItem(WIDTH_KEY); else localStorage.setItem(WIDTH_KEY, String(searchWidth)); } catch {}
-    applyWidth(); if (active && wasConstructor) render();
+    if (changed) { if (active && wasConstructor) render(); else applyWidth(); }
   }
   function buildResizer() {
     const handle = resizer = element('div', '', 'dblite-search-resizer');
@@ -5060,8 +6376,28 @@
       try { handle.setPointerCapture(event.pointerId); } catch {}
       handle.classList.toggle('dblite-resizing', true);
     });
-    handle.addEventListener('pointermove', event => { if (drag) setSearchWidth(drag.width - (event.clientX - drag.x) / stageScale(), false); });
-    const finish = () => { if (!drag) return; try { handle.releasePointerCapture(drag.id); } catch {} drag = null; handle.classList.toggle('dblite-resizing', false); if (searchWidth !== null) setSearchWidth(searchWidth, true); };
+    let frame = null;
+    const dragWidth = x => drag.width - (x - drag.x) / stageScale();
+    handle.addEventListener('pointermove', event => {
+      if (!drag || drag.id !== event.pointerId) return;
+      drag.last = event.clientX;
+      if (frame === null && !document.hidden) frame = requestAnimationFrame(() => {
+        frame = null;
+        if (drag && !document.hidden && window.currentLabel === 'deck_constructor') setSearchWidth(dragWidth(drag.last), false);
+      });
+    });
+    const finish = event => {
+      if (!drag || drag.id !== event.pointerId) return;
+      if (frame !== null) { cancelAnimationFrame(frame); frame = null; }
+      const { id, x, last } = drag;
+      const finalX = event.type === 'pointerup' && (last !== undefined || event.clientX !== x) ? event.clientX : last;
+      if (!document.hidden && window.currentLabel === 'deck_constructor') {
+        if (finalX !== undefined) setSearchWidth(dragWidth(finalX), true);
+        else if (searchWidth !== null) setSearchWidth(searchWidth, true);
+      }
+      drag = null; handle.classList.toggle('dblite-resizing', false);
+      try { handle.releasePointerCapture(id); } catch {}
+    };
     handle.addEventListener('pointerup', finish); handle.addEventListener('pointercancel', finish); handle.addEventListener('lostpointercapture', finish);
     for (const type of ['mousedown', 'click']) handle.addEventListener(type, event => event.stopPropagation());
     handle.addEventListener('dblclick', event => { event.preventDefault(); event.stopPropagation(); setSearchWidth(null, true); });
@@ -5075,12 +6411,53 @@
     });
     return handle;
   }
+  let renderJob = 0;
+  // DuelingBook measures a card's texts again and again while it draws it, and each measure had the browser look at the whole
+  // page (about 6 ms a card). A card is drawn out of the page instead (0.4 ms), the cards go in together, and their texts are
+  // fitted together, by DuelingBook's own steps: one measure for all of them per step. A card's fit is kept for its next time.
+  const FIT_LINES = '.name_txt,.name2_txt,.type_txt,.points_txt', textFits = new Map();
+  const fitKey = node => [node.className, node.textContent, node.style.height, node.style.fontStyle].join('|');
+  function fitTexts(cards) {
+    const lines = [], blocks = [];
+    for (const card of cards) {
+      for (const node of card.querySelectorAll(FIT_LINES)) if (node.textContent && node.style.display !== 'none') lines.push(node);
+      const text = card.querySelector('.effect_txt'); if (text?.textContent && text.style.display !== 'none') blocks.push(text);
+    }
+    const keep = (node, key) => { if (textFits.size > 6000) textFits.clear(); textFits.set(key, { fontSize: node.style.fontSize, lineHeight: node.style.lineHeight, width: node.style.width, transform: node.style.transform, transformOrigin: node.style.transformOrigin }); };
+    const known = (node, key) => { const fit = textFits.get(key); if (fit) Object.assign(node.style, fit); return !!fit; };
+    // One line: squeezed to its width.
+    const newLines = lines.map(node => [node, fitKey(node)]).filter(([node, key]) => !known(node, key)).map(([node, key]) => [node, key, node.clientWidth, node.scrollWidth]);
+    for (const [node, key, width, full] of newLines) {
+      if (!width) continue;
+      if (full > width) { node.style.transform = `scaleX(${width / full})`; node.style.transformOrigin = 'top left'; }
+      keep(node, key);
+    }
+    // The effect: smaller and smaller until it fits (setCardText's sizes).
+    const fresh = blocks.map(node => [node, fitKey(node)]).filter(([node, key]) => !known(node, key));
+    const over = list => { const sizes = list.map(([node]) => node.scrollHeight > node.clientHeight); return list.filter((item, n) => sizes[n]); };
+    const step = (list, style) => { for (const [node] of list) Object.assign(node.style, typeof style === 'function' ? style(node) : style); return over(list); };
+    const measured = fresh.filter(([node]) => node.clientHeight);
+    let left = over(measured);
+    const first = left; left = step(left, { fontSize: '24px', lineHeight: '1.04' });
+    left = step(left, { width: '697px', transform: 'matrix(0.98, 0, 0, 1, 0, 0)' });
+    left = step(left, { fontSize: '21px', width: '680px', lineHeight: '1', transform: '' });
+    left = step(left, { fontSize: '19px' }); left = step(left, { fontSize: '16.5px' });
+    for (let n = 0; left.length && n < 14; n++) left = step(left, node => ({ fontSize: `${parseInt(node.style.fontSize) - 1}px` }));
+    for (const [node, key] of measured) keep(node, key);
+    return first.length;
+  }
   function render() {
     if (!active) return;
     applyWidth();
     const available = currentWidth(), shift = baseWidth() - available;
-    const rows = SIZE_ROWS[gridSize] || 5;
-    const rowGap = 4, fitWidth = (298 - (rows - 1) * rowGap) / rows * 813 / 1185;
+    // Spellspeed's own screens (app.js): a short search panel, so the results start higher and get more rows.
+    const partial = !fetchJob && deckRequest?.done && !deckRequest.failed && deckRequest.result.partial;
+    const appGridTop = window.DBLiteAppDeck?.gridTop?.();
+    const gridTop = appGridTop || 310, gridHeight = 608 - gridTop - (partial ? 22 : 0);
+    // Spellspeed's own screen: many cards at once (user, 2026-11-25: "5x5 should be very big already"); fewer rows only while the panel is tall.
+    // A card stays at least 30 window px wide.
+    const rows = appGridTop ? Math.max(1, Math.min(Math.round((APP_ROWS[gridSize] || 9) * Math.min(1, gridHeight / 480)), Math.floor((gridHeight + 4) / (30 * 1185 / 813 / stageScale() + 4)))) : SIZE_ROWS[gridSize] || 5;
+    const rowGap = 4, fitWidth = (gridHeight - (rows - 1) * rowGap) / rows * 813 / 1185;
     // The chosen size sets the rows; a wider search panel adds columns so the grid fills it.
     const columns = Math.max(1, Math.floor((available + 2) / (fitWidth + 2)));
     const size = columns * rows, pages = Math.ceil(results.length / size);
@@ -5089,28 +6466,57 @@
     if (!parent) return;
     const width = Math.min((available - (columns - 1) * 2) / columns, fitWidth);
     const height = width * 1185 / 813, left = 801 + shift + (available - (columns * width + (columns - 1) * 2)) / 2;
-    gridBottom = 310 + rows * height + (rows - 1) * rowGap; syncResultBackground();
     window.search_arr ||= [];
     // Original factory retains preview, drag/drop, favorites and card metadata.
-    for (let i = 0; i < Math.max(window.search_arr.length, cards.length); i++) {
+    // Spellspeed's own screens: drawn over a few frames, so typing and clicking are not held up (a newer render takes over).
+    const job = ++renderJob, slices = !!appGridTop, count = Math.max(window.search_arr.length, cards.length);
+    const draw = from => { if (job !== renderJob || !active) return; const start = performance.now(), done = document.createDocumentFragment(), drawn = []; const put = () => { parent.append(done); if (drawn.length) fitTexts(drawn); }; for (let i = from; i < count; i++) {
       const existing = window.search_arr[i];
       if (!cards[i]) { existing?.detach(); continue; }
+      if (slices && i > from && drawn.length >= 14) {
+        // What is still to come must not show (or take a click for) the card it had before.
+        for (let j = i; j < count; j++) window.search_arr[j]?.[0]?.style.setProperty('display', 'none');
+        put(); requestAnimationFrame(() => draw(i)); return;
+      }
       const card = existing || (window.search_arr[i] = new window.SearchCard(i));
-      if (card[0].parentNode !== parent) parent.append(card[0]); card[0].style.display = 'block';
+      card[0].style.display = 'block';
       const ocg = !!document.querySelector('#deck_constructor .ocg_limit_rb')?.checked;
       const renderKey = JSON.stringify([cards[i], ocg, window.banlists.val(), !!window.ShowingPoints]);
       if (card[0].dbliteSearchKey !== renderKey) {
-        card.initializeAndLimit(cards[i], ocg);
+        if (card[0].parentNode) card[0].remove();
+        card.initializeAndLimit(cards[i], ocg); drawn.push(card[0]);
         card[0].dbliteSearchKey = renderKey;
       }
       // Native CardFront uses a top-left transform origin in constructor coordinates.
-      card.css({ left: left + i % columns * (width + 2), top: 310 + Math.floor(i / columns) * (height + rowGap),
+      card.css({ left: left + i % columns * (width + 2), top: gridTop + Math.floor(i / columns) * (height + rowGap),
         transform: `scale(${width / 813})` });
+      const how = environmentCache?.fetchMode === 'starters' && environmentCache.starterHow.get(cards[i]);
+      if (how) {
+        const depth = how.lines?.[0].depth || (how.move === 'direct' ? 1 : 2);
+        card[0].style.setProperty('--dblite-step-font', Math.min(170, 8 * 813 / width) + 'px');
+        card[0].dataset.starterDepth = depth + (depth === 1 ? ' step' : ' steps');
+      } else delete card[0].dataset.starterDepth;
       card[0].dataset.dbliteResult = '1';
-    }
+      if (card[0].parentNode !== parent) done.append(card[0]);
+    } put(); };
+    draw(0);
     window.allCards = cards; window.totalCardsSearched = results.length; window.pageNumber = page;
-    window.awaiting_cards = false; window.searching = false; window.hideDim?.();
-    controls.status.textContent = fetchJob ? searchingText() : `${results.length} cards · ${pages ? page : 0} / ${pages}`;
+    // Only a search's dim (DuelingBook's searchCards sets awaiting_cards with it). A deck load raises the same dim:
+    // hiding it on entering the constructor left the deck list usable ~0.4 s before the load's answer (audit, 2026-11-15).
+    // (Not `searching`: DuelingBook's updateCard() sets it and only resend() clears it.)
+    const searchDim = !!window.awaiting_cards;
+    window.awaiting_cards = false; window.searching = false; if (searchDim) window.hideDim?.();
+    // The count and the page apart (the same text), so a look can lay the arrows right beside the page (user, 2026-11-27).
+    if (fetchJob && !fetchJob.refresh) setSearchStatus(searchingText());
+    else if (deckRequest?.failed) setSearchStatus('Deck Starters unavailable');
+    else setSearchStatus(`${results.length} ${results.length === 1 ? 'card' : 'cards'}`, `${pages ? page : 0} / ${pages}`);
+    controls.starterTimeout?.remove();
+    if (partial && page >= pages) {
+      const note = controls.starterTimeout ||= element('small', '', 'dblite-starter-timeout');
+      note.textContent = `Searched up to ${deckRequest.result.completedDepth} steps; deeper took too long.`;
+      Object.assign(note.style, { left: (801 + shift) + 'px', width: available + 'px', top: (gridTop + Math.ceil(cards.length / columns) * (height + rowGap)) + 'px' });
+      parent.append(note);
+    }
     controls.previous.disabled = page <= 1; controls.next.disabled = page >= pages;
     document.getElementById('deck_constructor').classList.toggle('dblite-constructor-ready', true);
     // The pages around this one, so turning a page shows its art at once.
@@ -5172,6 +6578,9 @@
       });
     }
     details.append(summary, options); parent.append(details);
+    // The list spans the whole grid, right under its own row (a fixed top put it one row low under the first row and
+    // over the third row's buttons: user report, 2026-11-15).
+    details.addEventListener('toggle', () => { if (details.open) options.style.top = details.offsetTop + details.offsetHeight + 2 + 'px'; });
   }
   function range(label, key, parent) {
     const wrap = element('label', '', 'dblite-range'), inputs = []; wrap.append(element('span', label, 'dblite-range-title'));
@@ -5397,6 +6806,17 @@
     if (!root || !native || typeof window.SearchCard !== 'function') return;
     const options = cls => [...native.querySelectorAll('.' + cls + ' option')].map(o => [o.value, o.textContent]);
     ui = element('section', '', 'dblite-builder-search'); ui.id = 'dblite-builder-search'; ui.setAttribute('aria-label', 'Spellspeed card search');
+    // The app sizes result cards from this panel's height. Keep a scrollable row for chips
+    // and the match selector's space when Describe hides it, even where the controls wrap.
+    const searchStyle = element('style');
+    searchStyle.textContent = `
+      #deck_constructor.sa-deckon #dblite-builder-search .sa-find .sa-fchips { display:flex; height:calc(var(--sa-u)*28); align-content:flex-start }
+      #deck_constructor.sa-deckon #dblite-builder-search .sa-find .sa-mode[hidden] { display:block!important; visibility:hidden }
+      /* The filter count fits in the button's trailing padding without widening the button. */
+      #deck_constructor.sa-deckon #dblite-builder-search .sa-fbtn i { display:flex; justify-content:center; width:0; min-width:0 }
+      #deck_constructor.sa-deckon #dblite-builder-search .dblite-pager-count { flex:1 0 calc(var(--sa-u)*104); min-width:0; overflow:hidden; text-overflow:ellipsis }
+      #deck_constructor.sa-deckon #dblite-builder-search .dblite-pager-page { width:7ch; white-space:nowrap }
+    `;
     const header = element('div', '', 'dblite-builder-heading'), orientation = element('button');
     orientation.type = 'button'; controls.layout = orientation;
     header.append(element('h2', 'Card search')); ui.append(header);
@@ -5404,7 +6824,7 @@
     const recent = element('select', '', 'dblite-history-recent'); recent.setAttribute('aria-label', 'Recent searches'); recent.title = 'Recent searches (last 10)';
     historyBack.onclick = goBack;
     recent.onchange = () => { const entry = history[Number(recent.value)]; if (entry) restoreQuery(entry); };
-    for (const [node, width] of [[historyBack, '22px'], [recent, '74px']]) for (const [k, v] of [['width', width], ['height', '17px'], ['min-height', '17px'], ['padding', '0 2px'], ['font-size', node === historyBack ? '12px' : '9px'], ['line-height', '15px']]) node.style.setProperty(k, v, 'important');
+    for (const [node, width] of [[historyBack, '22px'], [recent, '74px']]) for (const [k, v] of [['width', `var(--dblite-recent-w,${width})`], ['height', 'var(--dblite-recent-h,17px)'], ['min-height', 'var(--dblite-recent-h,17px)'], ['padding', '0 2px'], ['font-size', `var(--dblite-recent-f,${node === historyBack ? '12px' : '9px'})`], ['line-height', '15px']]) node.style.setProperty(k, v, 'important');
     header.append(historyBack, recent); historyUI = { back: historyBack, recent };
     const sizes = select('Card size', SIZE_NAMES, 'grid', header);
     header.append(orientation);
@@ -5413,7 +6833,7 @@
     // beside the Summon Lab (user, 2026-11-02): it reads the card texts literally.
     const describeRow = element('div', '', 'dblite-describe'), describeLine = element('div', '', 'dblite-describe-line'), describe = controls.describe = element('input');
     describe.type = 'search'; describe.placeholder = 'Describe it: revive fire monster, level 4 tuner…'; describe.setAttribute('aria-label', 'Describe the cards (beta)');
-    describe.title = 'What the card is and what it does, in plain words: "hand trap", "spellcasters that can search", "negate spell", "level 4 or lower tuner", "search Phara", "-fire", "a card that tributes opponent\'s monster", "pops your own card non target", "board wipe". Words after an effect say what it acts on. Beta: it reads the card texts literally, so slang such as "board breaker" or "omni negate" in the meta sense is not understood.';
+    describe.title = 'What the card is and what it does, in plain words: "hand trap", "spellcasters that can search", "negate spell", "level 4 or lower tuner", "search Phara", "-fire", "a card that tributes opponent\'s monster", "pops your own card non target", "board wipe", "board breaker", "kaiju", "spot removal", "backrow removal", "non-destruction removal", "monster negate", "summon negate" or "solemn", "GY hate". Words after an effect say what it acts on. Beta: it reads the card texts literally, so meta senses beyond these words are not understood.';
     describe.spellcheck = false; describe.autocomplete = 'off';
     controls.describeChips = element('div', '', 'dblite-describe-chips'); controls.describeChips.setAttribute('aria-live', 'polite');
     describeLine.append(describe, element('span', 'Beta', 'dblite-lab-beta')); describeRow.append(describeLine, controls.describeChips);
@@ -5447,7 +6867,21 @@
       line.append(box, document.createTextNode(' ' + label)); accessOptions.append(line);
     }
     accessGear.onclick = () => { accessOptions.hidden = !accessOptions.hidden; accessGear.setAttribute('aria-expanded', String(!accessOptions.hidden)); };
-    fetchRow.append(fetchInput, fetchLabel, accessGear, fetchClear); fetchRow.hidden = true; fields.prepend(fetchRow); fetchRow.after(accessOptions);
+    const stepsControl = element('span', 'Steps: ', 'dblite-starter-steps');
+    stepsControl.setAttribute('role', 'group'); stepsControl.setAttribute('aria-label', 'Starter steps');
+    for (const depth of [2, 3, 4]) {
+      const button = element('button', String(depth)); button.type = 'button';
+      button.setAttribute('aria-pressed', String(starterDepth === depth));
+      button.onclick = () => {
+        starterDepth = depth;
+        try { localStorage.setItem(STEP_KEY, String(depth)); } catch {}
+        for (const item of stepsControl.querySelectorAll('button')) item.setAttribute('aria-pressed', String(item === button));
+        run();
+      };
+      if (depth !== 2) stepsControl.append(' · ');
+      stepsControl.append(button);
+    }
+    fetchRow.append(fetchInput, fetchLabel, stepsControl, accessGear, fetchClear); fetchRow.hidden = true; fields.prepend(fetchRow); fetchRow.after(accessOptions);
     // Hovering the card's name shows it in the card overview.
     fetchLabel.addEventListener('mouseover', event => {
       const reverse = event.target.closest?.('.dblite-fetch-name') && reverseOf(fetchInput.value), target = reverse && reverse.mode !== 'support' && catalogCard(reverse.id);
@@ -5456,6 +6890,7 @@
     syncFetch = named => {
       const reverse = reverseOf(fetchInput.value), target = reverse && catalogCard(reverse.id), synergy = reverse?.mode === 'synergy';
       // Starters share Access's ⚙ (user, 2026-10-30): each step of a chain counts what Access counts.
+      stepsControl.hidden = reverse?.mode !== 'starters';
       fetchRow.hidden = !reverse; accessGear.hidden = !reverse || !['access', 'starters', 'ideas'].includes(reverse.mode); if (accessGear.hidden) accessOptions.hidden = true;
       const gearTitle = ['starters', 'ideas'].includes(reverse?.mode) ? 'What counts as Access: how a Starter gets the card at its last step' : 'What counts as Access';
       accessGear.title = gearTitle; accessGear.setAttribute('aria-label', gearTitle);
@@ -5469,16 +6904,27 @@
       const what = { synergy: 'Synergy with', starters: 'Starters for', ideas: 'Ideas for', support: 'Support for', access: 'Access to' }[reverse?.mode];
       if (reverse?.mode === 'support') name.textContent = reverse.id;
       if (reverse) fetchLabel.replaceChildren(`⤺ ${what} “`, name, `”${named ? ` · ${named} ${{ support: 'reach half its monsters or more', starters: 'on their own first', ideas: named === 1 ? 'Starter first' : 'Starters first' }[reverse.mode] || 'by name first'}` : ''}`); else fetchLabel.replaceChildren();
+      // Cards taken out of this list with a middle click (user, 2026-11-15): their count, and a way to bring them back.
+      const gone = reverse && removedResults.get(fetchInput.value);
+      if (!removedButton) {
+        removedButton = element('button', '', 'dblite-fetch-removed'); removedButton.type = 'button';
+        removedButton.title = 'Show the cards you took out of this list again'; removedButton.setAttribute('aria-label', removedButton.title);
+        removedButton.addEventListener('click', event => { event.preventDefault(); event.stopPropagation(); removedResults.delete(fetchInput.value); run(); });
+      }
+      if (removedButton.previousElementSibling !== fetchLabel) fetchLabel.after(removedButton);
+      removedButton.hidden = !gone?.size; removedButton.textContent = gone?.size ? `↺ ${gone.size}` : '';
+      if (gone?.size) { removedButton.title = `Show the ${gone.size === 1 ? 'card' : `${gone.size} cards`} you took out of this list again (middle click on a result takes it out)`; removedButton.setAttribute('aria-label', removedButton.title); }
       fetchRow.title = ({ synergy: 'Access, plus cards that add, summon, Set or send this card from anywhere, cards that name it or its archetype, and the cards it names or fetches.',
-        starters: 'Starters: cards that, alone in your opening hand, get this card on their own (listed first) or search or summon one of its own searchers (named, archetype or mention), which then gets it; no other card, and nothing from your opponent. Lines by chance come after the sure ones. Hover a result to see how. Each step counts what Access counts: ⚙ changes it for both.',
+        starters: 'Start with one Main Deck card and an idle opponent. Steps sets the limit inside your deck. Other cards use the two-step catalog search. Sure lines come first. Hover a result to see the line. The Access gear chooses how the last step gets the card.',
         ideas: 'Ideas: every card that gets this card alone or through one of its searchers, also when it needs more than that one card: a cost, a condition, a trigger, a place. Each result says what it needs. The Starters come first, then the cards that get it but need something, then the two-step lines, searchers of any card of its kind included. Extra Deck monsters too (an Xyz that searches it, or searches a card that gets it), with their own Summon as a need. Each step counts what Access counts: ⚙ changes it.',
         support: 'Cards outside the archetype that can search or summon at least a quarter of its monsters (and at least 2), most first.' }[reverse?.mode]
-        || 'Cards whose text takes this card out of its Deck: the Extra Deck for Fusion, Synchro, Xyz and Link Monsters, the Main Deck for the rest. ⚙ chooses what counts (search, Special Summon, Set, send to the GY, banish), separately for Extra Deck monsters.') + ' Read from the card texts; not rules-complete.';
+        || 'Cards whose text takes this card out of its Deck: the Extra Deck for Fusion, Synchro, Xyz and Link Monsters, the Main Deck for the rest. ⚙ chooses what counts (search, Special Summon, Set, send to the GY, banish), separately for Extra Deck monsters.') + ' Read from the card texts; not rules-complete. Middle-click (wheel) a result to take it out of this list.';
     };
     const filters = element('div', '', 'dblite-filter-grid'); fields.append(filters);
     for (const [label, cls, key] of [['Card', 'card_cb', 'card_type'], ['Frame', 'card2_cb', 'monster_color'], ['Ability', 'type2_cb', 'ability'], ['Attribute', 'attrib_cb', 'attribute'], ['Limit', 'limit_cb', 'limit']]) multi(label, options(cls), key, filters);
-    // Skill characters, Rush-exclusive types and the editor's Proxy placeholder are not monster types.
-    const types = [...new Set(window.Cards.filter(c => c.card_type === 'Monster' && !c.rush && !c.custom).map(c => c.type).filter(t => t && t !== 'Proxy'))].sort();
+    // Skill characters, Rush-exclusive types and the editor's Proxy placeholder are not monster types. Nor is "Creator God" here
+    // (Holactie's alone): DuelingBook's own constructor does not list it among its Types (its cardChangeE list, client of 2026-11-24).
+    const types = [...new Set(window.Cards.filter(c => c.card_type === 'Monster' && !c.rush && !c.custom).map(c => c.type).filter(t => t && t !== 'Proxy' && t !== 'Creator God'))].sort();
     multi('Type', types.map(t => [t, t]), 'type', filters);
     multi('Spell/Trap', [['Spell', ['Normal', 'Continuous', 'Equip', 'Quick-Play', 'Field', 'Ritual']],
       ['Trap', ['Normal', 'Continuous', 'Counter']]].flatMap(([kind, properties]) =>
@@ -5516,6 +6962,13 @@
     checkbox('Filter Genesys points', 'pointsEnabled', points); range('Points', 'points', points);
     const pointRange = points.querySelector('.dblite-range'); pointRange.hidden = true;
     controls.pointsEnabled.addEventListener('change', () => { pointRange.hidden = !controls.pointsEnabled.checked; if (!pointRange.hidden) pointRange.scrollIntoView?.({ block: 'nearest' }); });
+    // Announced points: a preference beside the points filter, not part of a search (not in history, Clear keeps it).
+    const announced = element('label', '', 'dblite-genesys-announced'), announcedBox = controls.announced = element('input'); announcedBox.type = 'checkbox'; announcedBox.checked = announcedOn;
+    announced.append(announcedBox, document.createTextNode(`+ ${ANNOUNCED_GENESYS.set} (announced)`));
+    announced.title = `Konami's points for ${ANNOUNCED_GENESYS.set}, posted ${ANNOUNCED_GENESYS.posted}, before DuelingBook lists them. Counted in the deck's points and the filter, in this browser only: DuelingBook's lobby and duels still use its own list. A card DuelingBook already gives points keeps them.\n`
+      + ANNOUNCED_GENESYS.cards.map(([, name, p, how]) => `${name}: ${p}${how === 'unsure' ? ' (which card: not sure)' : ''}`).join('\n');
+    announcedBox.addEventListener('change', () => setAnnounced(announcedBox.checked));
+    points.insertBefore(announced, pointRange);
     fields.insertBefore(points, more);
     const actions = element('div', '', 'dblite-builder-actions'), submit = element('button', 'Search'), clear = element('button', '⌫ Clear');
     controls.phrase = element('input'); controls.phrase.type = 'hidden'; fields.append(controls.phrase);
@@ -5525,7 +6978,11 @@
     clearSearch = () => resetFields();
     clear.onclick = () => { controls.closeLab?.(); resetFields(); run(); }; actions.append(submit, clear); ui.append(actions);
     const resetFields = () => { controls.phrase.value = ''; controls.nameMode.value = controls.effectMode.value = 'exact'; controls.describe.value = controls.name.value = controls.effect.value = controls.fetches.value = controls.lab.value = ''; for (const inputs of Object.values(multis)) for (const input of inputs) { input.checked = false; delete input.dataset.exclude; input.dispatchEvent(new Event('change')); } for (const inputs of Object.values(ranges)) inputs.forEach(n => n.value = ''); for (const key of ['pendulum', 'tcg', 'ocg', 'pointsEnabled']) controls[key].checked = false; pointRange.hidden = true; controls.arrows.forEach(n => n.checked = false); controls.statRelation.value = controls.statExpr.value = ''; controls.statCompare.value = 'eq'; controls.statValue.value = ''; };
-    const pager = element('div', '', 'dblite-builder-pager'); controls.previous = element('button', '‹'); controls.next = element('button', '›'); controls.status = element('output', 'Search cards');
+    const pager = element('div', '', 'dblite-builder-pager'); controls.previous = element('button', '‹'); controls.next = element('button', '›'); controls.status = element('output');
+    controls.countLabel = element('span', 'Search cards', 'dblite-pager-count');
+    controls.pageSeparator = element('span', '', 'dblite-pager-sep');
+    controls.pageLabel = element('span', '', 'dblite-pager-page');
+    controls.status.append(controls.countLabel, controls.pageSeparator, controls.pageLabel);
     controls.previous.setAttribute('aria-label', 'Previous results'); controls.next.setAttribute('aria-label', 'Next results');
     controls.previous.onclick = () => { page--; render(); }; controls.next.onclick = () => { page++; render(); }; pager.append(controls.previous, controls.status, controls.next); ui.append(pager);
     controls.status.title = 'Scroll down for the next page; scroll up for the previous page';
@@ -5563,10 +7020,15 @@
     ui.addEventListener('keydown', event => {
       if (event.key === 'Enter' && event.target.tagName === 'INPUT' && !event.isComposing) { event.preventDefault(); run(); }
     });
-    ui.addEventListener('input', event => { if (event.isComposing) return; clearTimeout(debounce); debounce = setTimeout(run, 150); });
-    ui.addEventListener('compositionend', () => { clearTimeout(debounce); debounce = setTimeout(run, 150); });
+    const queueSearch = event => {
+      if (event.isComposing) return;
+      if (event.target === describe) { run(); return; }
+      clearTimeout(debounce); debounce = setTimeout(run, 150);
+    };
+    ui.addEventListener('input', queueSearch);
+    ui.addEventListener('compositionend', queueSearch);
     ui.addEventListener('change', event => { if (event.target !== controls.grid && event.target !== recent) run(); });
-    ui.append(buildResizer());
+    ui.append(searchStyle, buildResizer());
     root.append(ui);
     const back = element('button', 'Spellspeed search', 'dblite-native-return'); back.type = 'button'; back.hidden = true;
     back.onclick = () => { active = true; back.hidden = true; ui.hidden = false; root.classList.toggle('dblite-constructor-native', false); root.classList.toggle('dblite-constructor', true); run(); }; root.append(back); controls.return = back;
@@ -5598,6 +7060,7 @@
     event.preventDefault(); page += event.key === 'ArrowLeft' ? -1 : 1; render();
   });
   function restoreCards() {
+    controls.starterTimeout?.remove();
     resultBackground?.remove();
     document.getElementById('deck_constructor')?.classList.toggle('dblite-constructor-ready', false);
     for (const card of window.search_arr || []) { card?.detach(); if (card?.[0]?.dataset.dbliteResult) { card[0].style.removeProperty('transform'); delete card[0].dataset.dbliteResult; } }
@@ -5614,14 +7077,19 @@
         clearTimeout(debounce); restoreCards(); wasConstructor = false;
       }
       const result = original.apply(this, args);
-      if (args[0] === 'deck_constructor') tick();
+      // Opening the constructor (measured 2026-11-26: Spellspeed's first search drawing took 215-416 ms of the click): the screen and
+      // the deal are painted first, Spellspeed's drawing comes just after (DuelingBook's deck is still on its way from the server).
+      if (args[0] === 'deck_constructor') {
+        try { dealStart(true); } catch { /* DuelingBook's own wait. */ }
+        requestAnimationFrame(() => setTimeout(() => { tick(); try { if (!dimShown(document.getElementById('dim'))) dealEnd(); } catch { /* The tick ends it. */ } }, 0));
+      }
       return result;
     };
-    window.DBLiteRules?.markHook(gotoHook, original); window.goto = gotoHook;
+    window.DBLiteRules?.markHook(gotoHook, original); Reflect.set(window, 'goto', gotoHook);
   }
   // Undo in the deck constructor (user, 2026-10-28): the last change to the deck (adding, removing, moving a card
   // between Main, Side and Extra, Clear Deck) can be undone with ↶ under the privacy button, or Ctrl+Z outside
-  // text fields. DuelingBook keeps each list as card fronts (deck_filled_arr ...); a snapshot copies them before
+  // text fields. DuelingBook keeps each list as card fronts (deck_filled_arr ...); a snapshot notes them before
   // the first change of a click, drag or key press, so a move (a removal and an addition) is one step. Restoring
   // takes the path of DuelingBook's own Clear Deck → Undo: clearDeck(true), then the fronts added back while
   // loading_deck is set. A change made while DuelingBook loads a deck (opening one, importing, its own Undo)
@@ -5633,9 +7101,14 @@
   const deckSignature = () => deckLists().map(([list]) => (window[list] || []).map(card => card.data('id')).join(',')).join('|');
   function deckSnapshot() {
     return { deck: deckKey(), signature: deckSignature(), lists: deckLists().map(([list]) => (window[list] || []).map(card => {
-      const copy = window.newCardFront(); copy.copyCard(card); return copy;
+      // What the card is; its front is made again only if the step is undone (62 fronts took 50 ms at every card added).
+      const saved = { ...card.data() }; delete saved.uiDraggable; delete saved.object_id; delete saved.clicked;
+      return { data: key => key === undefined ? saved : saved[key] };
     })) };
   }
+  // Not while DuelingBook waits for the server (save, load) or Solo is launching: the save's answer marks the cards on
+  // screen as saved, so an undo during it left a deck shown as saved that the server never got (audit, 2026-11-15).
+  const nativeBusy = () => { const dim = document.getElementById('dim'); return !!practicePlan || !!window.callbackAfterSave || !!dim && getComputedStyle(dim).display !== 'none'; };
   function undoReady() {
     return window.currentLabel === 'deck_constructor' && ['newCardFront', 'clearDeck', 'addCardToMain', 'addCardToSide', 'addCardToExtra'].every(name => typeof window[name] === 'function');
   }
@@ -5644,7 +7117,7 @@
     if (undo.button) { const none = !undo.stack.length; undo.button.disabled = none; undo.button.title = none ? 'Nothing to undo' : 'Undo the last change to the deck (Ctrl+Z)'; }
   }
   function undoDeck() {
-    if (!undoReady()) return false;
+    if (!undoReady() || nativeBusy()) return false;
     refreshUndo();
     // A step that changed nothing (a full deck refusing a card) is skipped.
     let snapshot = undo.stack.pop();
@@ -5654,7 +7127,7 @@
     try {
       window.clearDeck(true);
       window.loading_deck = true;
-      deckLists().forEach(([, add], i) => { for (const card of snapshot.lists[i]) window[add](card); });
+      deckLists().forEach(([, add], i) => { for (const card of snapshot.lists[i]) { const copy = window.newCardFront(); copy.copyCard(card); window[add](copy); } });
     } finally {
       window.loading_deck = false; undo.restoring = false;
     }
@@ -5664,7 +7137,7 @@
     window.tempMainState = []; window.tempSideState = []; window.tempExtraState = [];
     const clear = document.querySelector('#deck_constructor #clear_btn');
     if (clear) window.jQuery ? window.jQuery(clear).val('Clear Deck') : clear.value = 'Clear Deck';
-    refreshUndo(); return true;
+    refreshUndo(); builderDeckChanged(); return true;
   }
   function hookDeckChanges() {
     for (const name of ['addCardToMain', 'addCardToSide', 'addCardToExtra', 'removeCardFromMain', 'removeCardFromSide', 'removeCardFromExtra', 'clearDeck']) {
@@ -5672,10 +7145,15 @@
       if (typeof original !== 'function' || original.dbliteDeckUndo) continue;
       const wrapped = function (...args) {
         if (window.DBETTERRebuilding || undo.restoring) return original.apply(this, args);
+        const change = () => {
+          const result = original.apply(this, args);
+          builderDeckChanged();
+          return result;
+        };
         if (window.loading_deck || window.currentLabel !== 'deck_constructor') {
           // Loaded, imported or restored by DuelingBook itself: the earlier steps no longer apply.
           if (!undo.restoring && window.currentLabel === 'deck_constructor' && undo.stack.length) { undo.stack.length = 0; refreshUndo(); }
-          return original.apply(this, args);
+          return change();
         }
         const first = undo.recorded !== undo.gesture, before = first ? deckSnapshot() : null;
         // Opening another deck: DuelingBook switches the deck, then clears it before loading_deck is set. A change to a
@@ -5683,9 +7161,9 @@
         // opened after a full one got the full one back with Undo).
         if (before && before.deck !== undo.gestureDeck) {
           undo.stack.length = 0; undo.deck = before.deck; refreshUndo();
-          return original.apply(this, args);
+          return change();
         }
-        const result = original.apply(this, args);
+        const result = change();
         if (before && before.signature !== deckSignature()) {
           if (before.deck !== undo.deck) undo.stack.length = 0;
           undo.stack.push(before); undo.recorded = undo.gesture; undo.deck = before.deck;
@@ -5694,7 +7172,7 @@
         }
         return result;
       };
-      window.DBLiteRules?.markHook(wrapped, original); wrapped.dbliteDeckUndo = true; window[name] = wrapped;
+      window.DBLiteRules?.markHook(wrapped, original); wrapped.dbliteDeckUndo = true; Reflect.set(window, name, wrapped);
     }
   }
   // Each click, drag or key press is one step, whatever number of native changes it makes.
@@ -5708,6 +7186,55 @@
     if (!target?.closest?.('#deck_constructor') || target.closest('input,textarea,select,[contenteditable]:not([contenteditable="false"]),a[href]')) return;
     event.preventDefault();
   });
+  // DuelingBook binds a right press's release on the page and unbinds every one 5 ms after the last: late on a busy page, it took
+  // the next press's (a right click that did nothing), or left two (a card added twice). One release handler per press, always.
+  let pressed = null;
+  function rightPress(type, event) {
+    const $ = window.jQuery; if (!$ || typeof window.cardRightClickE !== 'function') return;
+    if (type === 'mousedown') { $('html').off('mouseup'); const card = event.target?.closest?.('#deck_constructor :is(.search_card,.deck_card,.side_card,.extra_card)'); pressed = card ? { card, at: Date.now() } : null; return; }
+    const press = pressed; pressed = null;
+    if (!press || Date.now() - press.at > 600 || !press.card.isConnected || ($._data(document.documentElement, 'events')?.mouseup || []).length) return;
+    window.cardRightClickE($.Event('mousedown', { which: 3, button: 2 }), $(press.card));
+  }
+  // DuelingBook remembers Shift and Ctrl from key presses, which any key release or a press elsewhere upsets: on a right
+  // click they are what is held now (user, 2026-11-25: Shift + right-click to the Side Deck only worked at times).
+  for (const type of ['mousedown', 'mouseup']) document.addEventListener(type, event => {
+    if (event.button !== 2 || window.currentLabel !== 'deck_constructor' || event.dbetterTouch || !event.isTrusted) return;
+    try {
+      const held = { shiftDown: event.shiftKey, controlDown: event.ctrlKey || event.metaKey };
+      for (const key of ['shiftDown', 'controlDown']) if (typeof window[key] === 'boolean' && window[key] !== held[key]) window[key] = held[key];
+      rightPress(type, event);
+      if (type === 'mouseup') setTimeout(() => { for (const key of ['shiftDown', 'controlDown']) if (held[key] && window[key] === true) window[key] = false; }, 60);
+    } catch {}
+  }, true);
+  // A right press in the few pixels between two cards (search results, Deck, Side, Extra) goes to the nearest card, so it
+  // adds or removes that card instead of doing nothing (user report, 2026-11-15: right-clicks still missed sometimes).
+  // Reach: 6 px or 12 % of the card's width, half of the widest gap (Deck slots: 14 px at 2560 px wide).
+  const RIGHT_SNAP = 6;
+  document.addEventListener('mousedown', event => {
+    if (event.button !== 2 || window.currentLabel !== 'deck_constructor' || event.dbetterTouch || event.dbliteSnapped) return;
+    const target = event.target;
+    if (!target?.closest?.('#deck_constructor') || target.closest('.cardfront') ||
+      target.closest('input,textarea,select,button,a[href],label,summary,details,[contenteditable]:not([contenteditable="false"]),.dblite-builder-search')) return;
+    const x = event.clientX, y = event.clientY;
+    let best = null, bestDistance = Infinity;
+    for (const card of document.querySelectorAll('#deck_constructor :is(.search_card, .deck_card, .side_card, .extra_card)')) {
+      const box = card.getBoundingClientRect();
+      if (!box.width || !box.height) continue;
+      const dx = Math.max(box.left - x, 0, x - box.right), dy = Math.max(box.top - y, 0, y - box.bottom), distance = Math.hypot(dx, dy);
+      if (distance <= Math.max(RIGHT_SNAP, box.width * .12) && distance < bestDistance) { best = { card, box }; bestDistance = distance; }
+    }
+    if (!best) return;
+    const { card, box } = best, cx = Math.min(Math.max(x, box.left + 2), box.right - 2), cy = Math.min(Math.max(y, box.top + 2), box.bottom - 2);
+    // The card must be the one drawn there (not scrolled out of its row or covered by a panel); otherwise leave the press.
+    const hit = document.elementFromPoint(cx, cy);
+    if (!hit || !card.contains(hit)) return;
+    event.preventDefault(); event.stopImmediatePropagation();
+    const press = new MouseEvent('mousedown', { bubbles: true, cancelable: true, composed: true, view: window, button: 2, buttons: event.buttons || 2,
+      clientX: cx, clientY: cy, screenX: event.screenX + cx - x, screenY: event.screenY + cy - y,
+      ctrlKey: event.ctrlKey, shiftKey: event.shiftKey, altKey: event.altKey, metaKey: event.metaKey });
+    press.dbliteSnapped = true; hit.dispatchEvent(press);
+  }, true);
   document.addEventListener('keydown', event => {
     if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== 'z' || !undoReady() ||
         window.DBLiteRules?.skipInput?.(event)) return;
@@ -5715,10 +7242,102 @@
     if (undoDeck()) { event.preventDefault(); event.stopPropagation(); }
   }, true);
   // ↶ under the privacy button (locked / unlocked, whichever DuelingBook shows), the same size.
+  // Two decks of one name: DuelingBook's server finds decks by name for its deck list, saves and the default deck, so it
+  // can list one deck twice, hide the other and save into the wrong one (observed on a test account, 2026-11-15; how a
+  // second deck got the name is unknown, the page itself refuses it). Spellspeed cannot fix the server: it says so.
+  const nameWarning = { box: null, text: null, key: '', hidden: '' };
+  function duplicateDecks(decks = window.decks) {
+    const byName = new Map(), byId = new Map();
+    for (const deck of Array.isArray(decks) ? decks : []) {
+      const name = String(deck?.data ?? '').trim(), id = String(deck?.id ?? '');
+      if (name) byName.set(name.toLowerCase(), [...(byName.get(name.toLowerCase()) || []), name]);
+      if (id && id !== '0' && id !== 'undefined') byId.set(id, [...(byId.get(id) || []), name]);
+    }
+    return { names: [...byName.values()].filter(list => list.length > 1).map(list => list[0]),
+      shared: [...byId.values()].filter(list => list.length > 1) };
+  }
+  // DuelingBook's deck names: at most 25 characters (renameDeckE's input, seen live 2026-11-16), compared without case.
+  // "Name (2)", or "Name 2" when only that fits, else the name shortened to fit "(2)"; then 3, 4…
+  const DECK_NAME_MAX = 25;
+  function freeDeckName(name) {
+    const taken = new Set((Array.isArray(window.decks) ? window.decks : []).map(deck => String(deck?.data ?? '').trim().toLowerCase()));
+    const base = String(name ?? '').trim().replace(/\s*\(\d+\)$/, '') || 'Deck';
+    for (let n = 2; n < 1000; n++) {
+      const fits = [`${base} (${n})`, `${base} ${n}`].find(candidate => candidate.length <= DECK_NAME_MAX);
+      const candidate = fits || base.slice(0, DECK_NAME_MAX - ` (${n})`.length).trimEnd() + ` (${n})`;
+      if (!taken.has(candidate.toLowerCase())) return candidate;
+    }
+    return base.slice(0, DECK_NAME_MAX);
+  }
+  // DuelingBook's own Rename Deck box (its checks: a saved deck without unsaved changes, a name not in use), with the
+  // free name filled in and selected; the player presses OK, or types another name.
+  function renameTwin() {
+    if (typeof window.renameDeckE !== 'function') return;
+    const name = freeDeckName(window.deck?.data);
+    window.renameDeckE();
+    const input = document.querySelector('#input .input_txt');
+    if (!input || !document.querySelector('#input')?.offsetParent || window.unsavedChanges || !window.deck?.id) return;
+    input.value = name; input.focus(); input.select();
+  }
+  function deckNameWarning(root) {
+    if (!root) return;
+    const { names, shared } = duplicateDecks();
+    // × hides these very entries (ids and names): a third deck of the name, or duplicates that come back, show again.
+    const lower = new Set(names.map(n => n.toLowerCase())), sharedIds = new Set(), seenIds = new Set();
+    for (const deck of Array.isArray(window.decks) ? window.decks : []) { const id = String(deck?.id ?? ''); if (seenIds.has(id)) sharedIds.add(id); seenIds.add(id); }
+    const key = JSON.stringify((Array.isArray(window.decks) ? window.decks : []).filter(d => lower.has(String(d?.data ?? '').trim().toLowerCase()) || sharedIds.has(String(d?.id ?? '')))
+      .map(d => `${d?.id}:${d?.data}`));
+    if (!names.length && !shared.length) nameWarning.hidden = '';
+    const quote = name => `“${name || 'Untitled'}”`;
+    // The deck open now is one of them: one click gives it its own name (user, 2026-11-15 ideas: "Rename this copy").
+    const openName = String(window.deck?.data ?? '').trim(), openTwin = !!window.deck?.id && !!openName && lower.has(openName.toLowerCase());
+    const message = names.length
+      ? `${names.length > 1 ? `Several of your decks share a name (${names.map(quote).join(', ')}).` : `Two decks are named ${quote(names[0])}.`} DuelingBook mixes up decks with the same name, and a save can go into the other one. ${openTwin ? 'Export this deck, then give it its own name with Rename this copy.' : 'Export both, give one its own name with Save Deck As, then delete the extra entry.'}`
+      : shared.length ? `${shared[0].map(quote).join(' and ')} in your deck list open the same deck: DuelingBook lost track of a deck with the same name. Export it before you save, and reload DuelingBook after renaming.` : '';
+    const solo = root.querySelector(':scope > .dblite-solo-launch');
+    if (!message || !solo || nameWarning.hidden === key) { if (nameWarning.box) nameWarning.box.hidden = true; return; }
+    if (!nameWarning.box) {
+      const box = nameWarning.box = element('div', '', 'dblite-deck-name-warning'); box.setAttribute('role', 'alert');
+      nameWarning.text = element('span'); const close = element('button', '×'); close.type = 'button';
+      close.title = 'Hide until the deck list changes'; close.setAttribute('aria-label', close.title);
+      close.addEventListener('click', event => { event.preventDefault(); event.stopPropagation(); nameWarning.hidden = nameWarning.key; nameWarning.box.hidden = true; });
+      for (const type of ['mousedown', 'contextmenu']) box.addEventListener(type, event => event.stopPropagation());
+      // One line by default, so the card text keeps its room; the whole message on hover, or open on a click.
+      nameWarning.text.addEventListener('click', event => { event.stopPropagation(); box.classList.toggle('is-open'); });
+      const rename = nameWarning.rename = element('button', 'Rename this copy…', 'dblite-deck-name-rename'); rename.type = 'button';
+      rename.addEventListener('click', event => { event.preventDefault(); event.stopPropagation(); renameTwin(); });
+      box.append(element('span', '⚠', 'dblite-deck-name-icon'), nameWarning.text, close, rename);
+    }
+    const box = nameWarning.box;
+    if (box.parentElement !== root) root.append(box);
+    if (nameWarning.text.textContent !== message) { nameWarning.text.textContent = message; nameWarning.text.title = message + ' (click to open)'; }
+    nameWarning.key = key;
+    if (nameWarning.rename.hidden === openTwin) nameWarning.rename.hidden = !openTwin;
+    if (openTwin) { const title = `Rename “${openName}” (the deck open now) to “${freeDeckName(openName)}”; you can change the name before pressing OK`; if (nameWarning.rename.title !== title) { nameWarning.rename.title = title; nameWarning.rename.setAttribute('aria-label', title); } }
+    box.hidden = false;
+    // Above the Guide button when it shows, else above Solo; the same left and width as the Solo row.
+    const css = getComputedStyle(solo), guide = root.querySelector(':scope > .dbetter-guide-button');
+    const above = guide && !guide.hidden && getComputedStyle(guide).display !== 'none' ? parseFloat(guide.style.top) || (parseFloat(css.top) || solo.offsetTop) - 27 : parseFloat(css.top) || solo.offsetTop;
+    const top = above - (box.offsetHeight || 60) - 4 + 'px', left = css.left || '3px', width = css.width || '200px';
+    if (box.style.top !== top) box.style.top = top;
+    if (box.style.left !== left) box.style.left = left;
+    if (box.style.width !== width) box.style.width = width;
+    // The card text ends above the warning, as it does above the Guide button.
+    const preview = root.querySelector('#preview_txt');
+    if (preview) {
+      const height = Math.max(40, parseFloat(top) - (parseFloat(getComputedStyle(preview).top) || 300) - 7) + 'px';
+      if (root.style.getPropertyValue('--dblite-name-warning-text-height') !== height) root.style.setProperty('--dblite-name-warning-text-height', height);
+    }
+  }
+  let undoLook = { at: 0, lock: null };
   function deckUndoControls(root) {
     if (!root || !undoReady()) return;
     hookDeckChanges();
-    const lock = [...root.querySelectorAll('.locked_btn,.unlocked_btn')].find(node => getComputedStyle(node).display !== 'none');
+    // The visible lock button, looked up at most every 500 ms: each look read the computed style of every lock button and forced a
+    // style recalculation in DuelingBook's own busy moments (25 ms of an 82 ms task on entering the Deck Constructor).
+    const now = Date.now(), fresh = now - undoLook.at > 500 || !undoLook.lock?.isConnected;
+    if (fresh) undoLook = { at: now, lock: [...root.querySelectorAll('.locked_btn,.unlocked_btn')].find(node => getComputedStyle(node).display !== 'none') || null };
+    const lock = undoLook.lock;
     if (!lock) { if (undo.button) undo.button.hidden = true; return; }
     if (!undo.button) {
       const button = undo.button = element('button', '↶', 'dblite-deck-undo'); button.type = 'button';
@@ -5750,16 +7369,30 @@
     return out.join(',');
   }
   const historyDecode = text => String(text || '').split(',').filter(Boolean).flatMap(part => { const [id, n] = part.split('*'); return id ? Array(Math.min(Math.max(Math.floor(Number(n)) || 1, 1), 60)).fill(id) : []; });
+  // Parsed once and kept (it was parsed, and every version decoded, on each deck DuelingBook loaded: 33-41 ms each while entering Solo);
+  // another tab's change drops the copy.
+  let historyCache = null;
+  try { window.addEventListener('storage', event => { if (event.key === DECK_HISTORY_KEY || event.key === null) historyCache = null; }); } catch { /* No other tabs to follow. */ }
+  // Read while the page is idle, not when the first deck comes (without requestIdleCallback, 1.25 s later: not 1.5 s, the delay of
+  // the opening watchdog, which release-055's timer stand-in finds by its delay).
+  try { (window.requestIdleCallback || (fn => setTimeout(fn, 1250)))(() => { try { historyStore(); } catch { /* Read when needed. */ } }, { timeout: 4000 }); } catch { /* Read when needed. */ }
   function historyStore() {
+    if (historyCache) return historyCache;
     try {
       const all = JSON.parse(localStorage.getItem(DECK_HISTORY_KEY) || '{}');
-      if (all && typeof all === 'object' && !Array.isArray(all)) return { decks: all.decks && typeof all.decks === 'object' ? all.decks : {}, names: all.names && typeof all.names === 'object' ? all.names : {} };
+      if (all && typeof all === 'object' && !Array.isArray(all)) return (historyCache = { decks: all.decks && typeof all.decks === 'object' ? all.decks : {}, names: all.names && typeof all.names === 'object' ? all.names : {} });
     } catch { /* A fresh history. */ }
-    return { decks: {}, names: {} };
+    return (historyCache = { decks: {}, names: {} });
   }
   // Writes the history. Past DECK_HISTORY_BYTES (or the browser's quota) the oldest versions of the longest history go
   // first. Names are kept only for cards that some version still has.
   function writeHistory(all) {
+    historyCache = all;
+    const ok = writeHistoryNow(all);
+    if (!ok) historyCache = null;
+    return ok;
+  }
+  function writeHistoryNow(all) {
     for (let round = 0; round < 60; round++) {
       const used = new Set();
       for (const entry of Object.values(all.decks)) for (const v of entry?.versions || []) for (const [key] of HISTORY_LISTS) for (const id of historyDecode(v[key])) used.add(id);
@@ -5850,6 +7483,7 @@
   // Puts a version's cards in the constructor, unsaved; '' when done, or why not. The deck before goes on the Undo stack.
   function loadDeckVersion(version) {
     if (!undoReady()) return 'Open the deck in the deck constructor first.';
+    if (nativeBusy()) return 'Wait until DuelingBook has finished saving or loading the deck.';
     hookDeckChanges(); refreshUndo();
     const lists = historyVersionLists(version), before = deckSnapshot();
     const order = deckLists().map(([list]) => HISTORY_LISTS.find(([, l]) => l === list)[0]);
@@ -5896,19 +7530,24 @@
   const RATED_PLAYS = { 'Admit defeat': 'loser', 'Quit duel': 'loser', 'Game loss': 'loser', 'Match loss': 'loser', 'Loss': 'loser', 'Accept draw': 'draw' };
   const DUEL_LABELS = /^(?:rps_start|tp_start2?|duel_start[1-4]?|siding)$/;
   let ratedDuel = null;
+  // Decks whose cards this page saved or loaded: their last stored version is the deck as it is.
+  const pageDecks = new Set();
   function deckResults() {
     try { const all = JSON.parse(localStorage.getItem(DECK_RESULTS_KEY) || '{}'); return all && typeof all === 'object' && !Array.isArray(all) ? all : {}; } catch { return {}; }
   }
-  function writeResults(all) { try { localStorage.setItem(DECK_RESULTS_KEY, JSON.stringify(all)); } catch { /* Kept for this page. */ } }
+  function writeResults(all) { try { localStorage.setItem(DECK_RESULTS_KEY, JSON.stringify(all)); refreshHistory(); } catch { /* Kept for this page. */ } }
   function noteRatedDuel(data) {
     ratedDuel = null;
     if (!data?.rated || data.tag_duel || data.format === 'so' || window.replay) return;
     const deck = window.deck, id = String(deck?.id ?? ''); if (!id || id === '0') return;
     const own = deck.deckData;
-    if (Array.isArray(own?.main) && own.main.length && own.main.every(c => c?.id != null) && (own.id == null || String(own.id) === id)) recordDeckVersion(id, deck.data, 'load', historyLists(own));
+    const known = Array.isArray(own?.main) && own.main.length && own.main.every(c => c?.id != null) && (own.id == null || String(own.id) === id);
+    if (known) recordDeckVersion(id, deck.data, 'load', historyLists(own));
     const versions = historyStore().decks[id]?.versions || [];
     // ended: this game's result is in (until Begin next duel / Back to RPS); decided: the match's.
-    ratedDuel = { deck: id, version: versions[versions.length - 1]?.t || 0, duel: String(data.id ?? ''), ended: false, decided: false };
+    // Without the deck's cards here (not opened since the page loaded), the last stored version may be an old one: the
+    // result is kept without a version rather than credited to it (audit, 2026-11-15).
+    ratedDuel = { deck: id, version: known || pageDecks.has(id) ? versions[versions.length - 1]?.t || 0 : 0, duel: String(data.id ?? ''), ended: false, decided: false };
   }
   // The game's result for the player, or null when the play is not the end of a Rated game of theirs.
   function ratedResult(data) {
@@ -5951,27 +7590,55 @@
   }
   // DuelingBook answers every save (Save, Save As, the save before Solo) with saveDeckResponse, a deck it opens with
   // loadDeckResponse, a deletion with deleteDeckResponse; its message handler calls them by their global names.
+  // Moves a deck's name-keyed settings to its new name; a name already in use keeps its own (nothing is overwritten).
+  // keep: another deck still has the old name (one of two same-named decks renamed), so both names keep a copy.
+  function moveDeckSettings(from, to, keep = false) {
+    for (const key of [DECK_CHAT_KEY, ODDS_KEY, SIDING_KEY, SIDED_KEY]) {
+      try {
+        const all = JSON.parse(localStorage.getItem(key) || '{}');
+        if (!all || typeof all !== 'object' || Array.isArray(all) || !Object.hasOwn(all, from) || Object.hasOwn(all, to)) continue;
+        all[to] = JSON.parse(JSON.stringify(all[from])); if (!keep) delete all[from]; localStorage.setItem(key, JSON.stringify(all));
+      } catch { /* Blocked or full storage: the settings stay under the old name. */ }
+    }
+  }
+  // Blocked site storage throws on any read: the history panel and its watcher read through this (audit, 2026-11-15).
+  function storageRead(key) { try { return localStorage.getItem(key); } catch { return null; } }
   function hookDeckHistory() {
     const wrap = (name, make) => {
       const original = window[name];
       if (typeof original !== 'function' || original.dbliteDeckHistory) return;
       const wrapped = make(original); wrapped.dbliteDeckHistory = true;
-      window.DBLiteRules?.markHook(wrapped, original); window[name] = wrapped;
+      window.DBLiteRules?.markHook(wrapped, original); Reflect.set(window, name, wrapped);
     };
     wrap('saveDeckResponse', original => function (data, ...rest) {
       const before = String(window.deck?.id ?? ''), lists = historyLists();
       const result = original.call(this, data, ...rest);
+      builderDeckChanged();
       try {
         const id = String(data?.id ?? window.deck?.id ?? '');
         if (before && before !== '0' && id && before !== id) copyDeckHistory(before, id);
-        recordDeckVersion(id, data?.name ?? window.deck?.data, 'save', lists); refreshHistory();
+        recordDeckVersion(id, data?.name ?? window.deck?.data, 'save', lists); pageDecks.add(id); refreshHistory();
       } catch { /* The save itself is DuelingBook's. */ }
       return result;
     });
     wrap('loadDeckResponse', original => function (data, ...rest) {
       const result = original.call(this, data, ...rest);
+      builderDeckChanged();
       // After a lost connection DuelingBook puts the unsaved cards back the same way (return_to_deck): not a version.
-      try { if (data?.id && !window.DBETTERRebuilding && !window.return_to_deck) { recordDeckVersion(data.id, window.deck?.data, 'load', historyLists(data)); refreshHistory(); } } catch { /* Loading is DuelingBook's. */ }
+      try { if (data?.id && !window.DBETTERRebuilding && !window.return_to_deck) { recordDeckVersion(data.id, window.deck?.data, 'load', historyLists(data)); pageDecks.add(String(data.id)); refreshHistory(); } } catch { /* Loading is DuelingBook's. */ }
+      return result;
+    });
+    // Quick chat, odds marks, siding patterns and the sided record are kept by deck name: a rename takes them along
+    // (audit, 2026-11-15: they were lost, and a later deck with the old name got them).
+    wrap('renameDeckResponse', original => function (data, ...rest) {
+      const before = String(window.deck?.data ?? '');
+      const result = original.call(this, data, ...rest);
+      builderDeckChanged();
+      try {
+        const after = String(data?.name ?? '');
+        const kept = (Array.isArray(window.decks) ? window.decks : []).some(d => String(d?.data ?? '').trim().toLowerCase() === before.trim().toLowerCase());
+        if (before && after && before !== after) moveDeckSettings(before, after, kept);
+      } catch { /* The rename is DuelingBook's. */ }
       return result;
     });
     wrap('deleteDeckResponse', original => function (data, ...rest) {
@@ -5996,9 +7663,137 @@
     });
   }
   hookDeckHistory();
-  let historyPanel = null, historyButton = null, historyWatch = 0, historyRender = null;
-  function closeHistory() { clearInterval(historyWatch); historyWatch = 0; historyPanel?.remove(); historyPanel = null; historyRender = null; historyButton?.setAttribute('aria-expanded', 'false'); }
-  function refreshHistory() { if (historyPanel?.isConnected) historyRender?.(); }
+  // Export → Neuron (Konami) (user, 2026-12-01: for every player, opt-in, with a warning about Konami's terms). DuelingBook's
+  // Export Deck list gets one more format, "Neuron (Konami)". It makes the deck Konami's My Deck form takes (rules.js
+  // neuron.deck: Konami card ids from konami-ids.json, Main Deck split by card type) and lists the cards Konami has no id for.
+  // The extension: the deck goes to the background (loader.js), which opens Spellspeed's Neuron page (neuron.html: warning,
+  // missing cards, Continue) beside this tab. The Android app: its bridge's openNeuron(deck JSON), after the same warning
+  // shown here. Nothing is sent to Konami before the player's Continue, and Spellspeed never presses Konami's Save.
+  const NEURON_LABEL = 'Neuron (Konami)', NEURON_WARNED_KEY = 'spellspeed-neuron-warned', NEURON_COUNT_KEY = 'spellspeed-neuron-unnamed';
+  // A deck without a name goes to Konami as "Spellspeed Deck 1", "Spellspeed Deck 2"… (user, 2026-12-01).
+  function neuronName(given) {
+    const name = String(given ?? '').replace(/\s+/g, ' ').trim();
+    if (name) return name;
+    let count = 0;
+    try { count = (Number.parseInt(localStorage.getItem(NEURON_COUNT_KEY), 10) || 0) + 1; localStorage.setItem(NEURON_COUNT_KEY, String(count)); } catch { /* No number then. */ }
+    return count ? 'Spellspeed Deck ' + count : 'Spellspeed Deck';
+  }
+  const NEURON_BASE = (() => { try { const src = document.currentScript?.src || ''; return /^(?:(?:chrome|moz)-extension:\/\/[^/]+\/|https:\/\/appassets\.androidplatform\.net\/dbetter\/)/.test(src) ? new URL('.', src).href : ''; } catch { return ''; } })();
+  let neuronIds = null, neuronPanel = null;
+  // The extension's page sends it on; in the app only a bridge with openNeuron can (an older app has none: no entry).
+  const neuronAvailable = () => window.DBETTERApp ? typeof window.DBETTERApp.openNeuron === 'function' : !!NEURON_BASE;
+  function konamiIds() {
+    const url = NEURON_BASE && new URL('konami-ids.json', NEURON_BASE).href;
+    if (!neuronIds) neuronIds = (url ? fetch(url).then(response => response.ok ? response.json() : null) : Promise.resolve(null))
+      .then(file => { const ids = window.DBLiteRules?.neuron?.ids(file); if (!ids?.size) throw Error('No Konami ids'); return ids; })
+      .catch(error => { neuronIds = null; throw error; });
+    return neuronIds;
+  }
+  // DuelingBook's card fronts of a list → what rules.js neuron.deck reads.
+  const neuronList = list => (Array.isArray(window[list]) ? window[list] : []).map(front => {
+    const d = front?.data?.() || {};
+    return { name: String(d.name ?? ''), passcodes: [d.serial_number, d.alt_passcode].map(Number).filter(n => Number.isInteger(n) && n > 0), type: d.card_type || catalogCard(d.id)?.card_type, custom: !!d.custom, rush: !!d.rush };
+  });
+  function closeNeuron() { neuronPanel?.remove(); neuronPanel = null; }
+  // The warning (until "Don't show this again") and the cards left out, with Continue / Cancel; or a message with OK.
+  function showNeuron({ warn, missing = [], message, onContinue }) {
+    closeNeuron();
+    const panel = neuronPanel = element('section', '', 'dblite-solo-settings dblite-neuron');
+    panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-modal', 'true'); panel.setAttribute('aria-label', 'Send this deck to Neuron');
+    Object.assign(panel.style, { width: 'min(440px, calc(100vw - 16px))', left: '50%', top: '50%', transform: 'translate(-50%, -50%)', maxHeight: 'calc(100vh - 16px)', overflow: 'auto' });
+    const head = element('header'); head.append(element('strong', 'Send this deck to Neuron')); panel.append(head);
+    if (message) panel.append(element('p', message));
+    if (warn) {
+      panel.append(element('p', 'Spellspeed opens Konami\'s Card Database. You sign in there yourself; Spellspeed then adds one new deck to My Deck and fills it in. You check it and press Save, and the deck shows up in Neuron.'));
+      panel.append(element('p', 'Konami\'s terms forbid "unauthorized third-party software" on their services, and Konami may suspend accounts that break them. Spellspeed never presses Save for you, but using this is your choice.'));
+    }
+    if (missing.length) {
+      panel.append(element('p', 'Neuron won\'t get these cards (Konami has no card for them):'));
+      const list = element('ul'); Object.assign(list.style, { margin: '6px 0 0', paddingLeft: '18px', fontSize: '12px' });
+      for (const card of missing) list.append(element('li', card.count > 1 ? `${card.name} ×${card.count}` : card.name));
+      panel.append(list);
+    }
+    let box = null;
+    if (warn) {
+      const label = element('label', '', 'dblite-solo-order'); box = element('input'); box.type = 'checkbox';
+      label.append(box, element('span', 'Don\'t show this again')); panel.append(label);
+    }
+    const actions = element('div'); Object.assign(actions.style, { display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '14px' });
+    const button = text => { const b = element('button', text); b.type = 'button'; Object.assign(b.style, { padding: '5px 14px' }); return b; };
+    if (onContinue) {
+      const cancel = button('Cancel'), go = button('Continue');
+      cancel.onclick = closeNeuron;
+      go.onclick = () => { if (box?.checked) try { localStorage.setItem(NEURON_WARNED_KEY, '1'); } catch { /* Shown again next time. */ } closeNeuron(); onContinue(); };
+      actions.append(cancel, go);
+    } else { const ok = button('OK'); ok.onclick = closeNeuron; actions.append(ok); }
+    panel.append(actions);
+    for (const type of ['mousedown', 'pointerdown', 'click', 'keydown', 'keyup']) panel.addEventListener(type, event => { event.stopPropagation(); if (type === 'keydown' && event.key === 'Escape') closeNeuron(); });
+    document.body.append(panel);
+    actions.lastChild.focus({ preventScroll: true });
+  }
+  // An extension updated in place keeps running its old loader and background until it is reloaded on the extensions page:
+  // the page script is new, nobody answers it. The player always gets a message (user report, 2026-12-01: nothing after OK).
+  const NEURON_RELOAD = 'Spellspeed was updated but is still running its old version. Reload Spellspeed (on your browser\'s extensions page, or restart the browser), then reload this page and export again.';
+  let neuronWait = 0;
+  async function exportNeuron() {
+    const R = window.DBLiteRules?.neuron;
+    if (!R) { showNeuron({ message: NEURON_RELOAD }); return; }
+    // The deck as it is now, before the id map loads (the player may open another deck meanwhile).
+    const lists = { main: neuronList('deck_filled_arr'), extra: neuronList('extra_filled_arr'), side: neuronList('side_filled_arr') }, name = neuronName(window.deck?.data);
+    let ids;
+    try { ids = await konamiIds(); } catch { showNeuron({ message: 'Spellspeed couldn\'t read its list of Konami cards. Reload the page and try again.' }); return; }
+    const made = R.deck(lists, ids, name);
+    const checked = R.check(made.deck, made.missing);
+    if (!checked.ok) { showNeuron({ message: checked.reason }); return; }
+    const app = window.DBETTERApp;
+    if (app) {
+      if (typeof app.openNeuron !== 'function') return;
+      let warned = false;
+      try { warned = localStorage.getItem(NEURON_WARNED_KEY) === '1'; } catch { /* Warned again. */ }
+      const send = () => {
+        let answer = '';
+        try { answer = String(app.openNeuron(JSON.stringify({ ...checked.deck, missing: checked.missing.map(card => card.name), left: made.left })) ?? ''); }
+        catch { answer = 'error: Spellspeed couldn\'t open Konami\'s Card Database.'; }
+        if (/^error:/i.test(answer)) showNeuron({ message: answer.replace(/^error:\s*/i, '') || 'Spellspeed couldn\'t open Konami\'s Card Database.' });
+      };
+      if (warned && !checked.missing.length) send(); else showNeuron({ warn: !warned, missing: checked.missing, onContinue: send });
+      return;
+    }
+    clearTimeout(neuronWait);
+    neuronWait = setTimeout(() => { neuronWait = 0; showNeuron({ message: NEURON_RELOAD }); }, 5000);
+    window.postMessage({ type: 'DBLITE_NEURON', deck: checked.deck, missing: checked.missing }, location.origin);
+  }
+  window.addEventListener('message', event => {
+    if (event.source !== window || event.origin !== location.origin || event.data?.type !== 'DBLITE_NEURON_RESULT') return;
+    clearTimeout(neuronWait); neuronWait = 0;
+    if (event.data.ok === true) return;
+    showNeuron({ message: typeof event.data.error === 'string' && event.data.error ? event.data.error : NEURON_RELOAD });
+  });
+  // DuelingBook's Export button calls its own exportDeckE, which shows getComboBox('Export Deck', …, formats, …, exportDeck):
+  // the list gets Neuron (Konami) at the end, and the answer goes to exportNeuron when that is the format chosen.
+  function hookNeuronExport() {
+    const original = window.getComboBox;
+    if (typeof original !== 'function' || original.dbliteNeuron || window.DBLiteRules?.hasHook?.(original, 'dbliteNeuron')) return;
+    const wrapped = function (title, text, list, index, callback, ...rest) {
+      if (title === 'Export Deck' && Array.isArray(list) && typeof callback === 'function' && !list.includes(NEURON_LABEL) && neuronAvailable()) {
+        const answer = function (...args) {
+          let chosen = '';
+          try { chosen = String(window.jQuery?.('#combo .combo_cb').val() ?? ''); } catch { /* DuelingBook's own export. */ }
+          if (chosen === NEURON_LABEL) { exportNeuron().catch(error => { console.warn('Spellspeed Neuron:', error); showNeuron({ message: 'Spellspeed couldn\'t prepare this deck for Neuron. Reload the page and try again.' }); }); return undefined; }
+          return callback.apply(this, args);
+        };
+        return original.call(this, title, text, [...list, NEURON_LABEL], index, answer, ...rest);
+      }
+      return original.call(this, title, text, list, index, callback, ...rest);
+    };
+    Object.defineProperty(wrapped, 'dbliteNeuron', { value: true });
+    window.DBLiteRules?.markHook(wrapped, original);
+    Reflect.set(window, 'getComboBox', wrapped);
+  }
+  hookNeuronExport();
+  let historyPanel = null, historyButton = null, historyWatch = null;
+  function closeHistory() { historyWatch?.(); historyWatch = null; historyPanel?.remove(); historyPanel = null; historyButton?.setAttribute('aria-expanded', 'false'); }
+  function refreshHistory() { if (historyPanel?.isConnected) queueBuilderRefresh(true); }
   function showHistory() {
     if (historyPanel) { closeHistory(); return; }
     const deckId = String(window.deck?.id ?? ''), name = window.deck?.data || 'This deck';
@@ -6087,7 +7882,7 @@
     }
     function render() {
       if (historyPanel !== panel) return;
-      const all = historyStore(); seenStore = localStorage.getItem?.(DECK_HISTORY_KEY) ?? null; seenResults = localStorage.getItem?.(DECK_RESULTS_KEY) ?? null;
+      const all = historyStore(); seenStore = storageRead(DECK_HISTORY_KEY); seenResults = storageRead(DECK_RESULTS_KEY);
       entry = all.decks[deckId] || null; versions = Array.isArray(entry?.versions) ? entry.versions : [];
       current = historyLists(); seenDeck = deckSignature(); names = { ...all.names, ...current.names }; records = ratedRecords(deckId);
       const scroll = list.scrollTop; list.replaceChildren();
@@ -6118,18 +7913,23 @@
       foot.textContent = versions.length + ' version' + (versions.length === 1 ? '' : 's') + (rated ? ' · ' + rated.text + ' in all' : '') + ' · kept in this browser only, never sent · the last ' + DECK_HISTORY_LIMIT + ' per deck';
       compareToggle.disabled = !versions.length;
     }
-    historyRender = render;
     for (const type of ['keydown', 'keyup', 'mousedown', 'click']) panel.addEventListener(type, e => { e.stopPropagation(); if (type === 'keydown' && e.key === 'Escape') { e.preventDefault(); closeHistory(); historyButton?.focus(); } });
     document.body.append(panel); render();
     // Over the search panel, so the deck and ↶ (under the privacy button) stay in view; beside 🕘 when there is none.
     const width = panel.offsetWidth || 420, search = document.querySelector('#deck_constructor .dblite-builder-search')?.getBoundingClientRect();
     const r = search && search.width >= width && search.height >= 200 ? { right: search.left, top: search.top } : anchorRect(historyButton || panel);
     panel.style.left = Math.max(8, Math.min(r.right, innerWidth - width - 8)) + 'px'; panel.style.top = Math.max(8, Math.min(r.top, innerHeight - panel.offsetHeight - 8)) + 'px';
-    historyWatch = setInterval(() => {
+    historyWatch = watchDeckPanel(checkStorage => {
       if (historyPanel !== panel) return;
       if (!panel.isConnected || window.currentLabel !== 'deck_constructor' || String(window.deck?.id ?? '') !== deckId) { closeHistory(); return; }
-      if (deckSignature() !== seenDeck || (localStorage.getItem?.(DECK_HISTORY_KEY) ?? null) !== seenStore || (localStorage.getItem?.(DECK_RESULTS_KEY) ?? null) !== seenResults) render();
-    }, 700);
+      const historyChanged = checkStorage && storageRead(DECK_HISTORY_KEY) !== seenStore;
+      if (historyChanged) historyCache = null;
+      if (historyChanged || checkStorage && storageRead(DECK_RESULTS_KEY) !== seenResults || deckSignature() !== seenDeck) render();
+    });
+    const storage = event => { if (event.key === null || event.key === DECK_HISTORY_KEY || event.key === DECK_RESULTS_KEY) refreshHistory(); };
+    addEventListener('storage', storage);
+    const unwatch = historyWatch;
+    historyWatch = () => { unwatch(); removeEventListener('storage', storage); };
   }
   document.addEventListener('pointerdown', e => { if (historyPanel && !historyPanel.contains(e.target) && e.target !== historyButton) closeHistory(); });
   // Siding patterns (user, 2026-11-10): for each best-of-3 matchup, the cards to side in from the Side Deck and the
@@ -6141,7 +7941,8 @@
   const SIDING_KEY = 'dbetter-deck-siding';
   const SIDING_LIMITS = { main: [40, 60], extra: [0, 15], side: [0, 15] };
   const SIDING_MATCHUPS = 40;
-  let sidingPanel = null, sidingButton = null, sidingWatch = 0, sidingClick = null, sidingPress = null;
+  // sidingUnresize: lets the open panel's resize listener go when it closes (audit, 2026-11-28, as Opening odds).
+  let sidingPanel = null, sidingButton = null, sidingWatch = null, sidingClick = null, sidingPress = null, sidingUnresize = null;
   // While a matchup is open a click on a deck card plans it, so a hand that moves a little while clicking must not drag the
   // card (user, 2026-11-10): DuelingBook's cards (jQuery UI draggable, which starts after 1 px) start a drag only after
   // SIDING_CLICK_SLOP px, and a press that moved less still counts as a click. Back to 1 px when the matchup closes.
@@ -6292,6 +8093,8 @@
     const marks = sidingOddsMarks(deckName), all = oddsMarks(), own = all[deckName] && typeof all[deckName] === 'object' ? all[deckName] : {};
     const roles = new Set(sidingRolesOf(marks, cardName)); if (on) roles.add(key); else roles.delete(key);
     for (const [role] of ODDS_ROLES) { const list = (Array.isArray(own[role]) ? own[role] : []).filter(n => n !== cardName); if (roles.has(role)) list.push(cardName); own[role] = list; }
+    // The roles are now the player's own: Suggest's reason no longer applies.
+    if (own.why && typeof own.why === 'object') delete own.why[cardName];
     // A card new to this deck takes its 🔗 partners from your other decks too, as the opening odds menu does (else it
     // would become a one-card Starter here, and lose its partners for the other decks below).
     const inherited = !marks.known.has(cardName) && marks.library[cardName]?.pairs;
@@ -6367,6 +8170,7 @@
   // Swaps the cards in the constructor; '' when done, or why not. The deck before goes on the Undo stack.
   function applySiding(matchup, reverse = false) {
     if (!undoReady()) return 'Open the deck in the deck constructor first.';
+    if (nativeBusy()) return 'Wait until DuelingBook has finished saving or loading the deck.';
     const check = sidingCheck(matchup, sidingDeck(), reverse); if (!check.ok) return check.problems[0].text;
     hookDeckChanges(); refreshUndo();
     const nameOf = card => card.data('name');
@@ -6449,7 +8253,7 @@
     // Cards the player had marked are unmarked first, with DuelingBook's own click.
     for (const front of duelSideClicked()) duelSideClick(front);
     const targets = duelSideTargets(plan);
-    say('Siding ' + title + '…'); duelSideBusy = true;
+    duelSideBusy = true; say('Siding ' + title + '…');
     try { return await sideCards(); } finally { duelSideBusy = false; renderDuelSide(); }
     async function sideCards() {
       for (const front of targets) {
@@ -6459,7 +8263,9 @@
       }
       if (!alive()) return false;
       const swap = document.getElementById('swap_btn');
-      if (!swap || swap.disabled || duelSideClicked().length !== targets.length) {
+      // The very cards of the plan, not only as many: the player may have changed a mark meanwhile (audit, 2026-11-28).
+      const marked = duelSideClicked();
+      if (!swap || swap.disabled || marked.length !== targets.length || !targets.every(front => marked.includes(front))) {
         for (const front of duelSideClicked()) duelSideClick(front);
         say('DuelingBook did not take these cards: nothing was swapped.'); return false;
       }
@@ -6508,7 +8314,7 @@
         go.append(element('b', label));
         if (!problem) go.append(element('span', `+${check.inTotal} −${check.outTotal}`));
         else go.append(element('small', problem));
-        go.disabled = !!problem;
+        go.disabled = !!problem || duelSideBusy;
         const cards = [...Object.entries(plan.in).map(([n, k]) => `+${k} ${n}`), ...Object.entries(plan.out).map(([n, k]) => `−${k} ${n}`)].join('\n');
         go.title = (problem ? problem + '\n' : '') + (cards || 'No plan yet');
         go.onclick = () => playDuelSide(m, key);
@@ -6787,7 +8593,7 @@
     return url;
   }
   function closeSiding() {
-    clearInterval(sidingWatch); sidingWatch = 0; setSidingSlowDrag(false);
+    sidingWatch?.(); sidingWatch = null; setSidingSlowDrag(false); sidingUnresize?.(); sidingUnresize = null;
     if (sidingClick) { document.removeEventListener('click', sidingClick, true); document.removeEventListener('pointerdown', sidingPress, true); } sidingClick = sidingPress = null;
     sidingPanel?.remove(); sidingPanel = null; sidingButton?.setAttribute('aria-expanded', 'false');
     document.querySelectorAll('.dblite-siding-mark').forEach(n => n.remove());
@@ -7145,11 +8951,11 @@
     });
     document.body.append(panel);
     placeSiding(panel);
-    let resizing = 0; const onResize = () => { clearTimeout(resizing); resizing = setTimeout(() => sidingPanel === panel ? placeSiding(panel) : removeEventListener('resize', onResize), 150); };
-    addEventListener('resize', onResize);
+    let resizing = 0; const onResize = () => { clearTimeout(resizing); if (!document.hidden) resizing = setTimeout(() => { if (!document.hidden && sidingPanel === panel) { placeSiding(panel); queueBuilderRefresh(); } }, 150); };
+    addEventListener('resize', onResize); sidingUnresize = () => { clearTimeout(resizing); removeEventListener('resize', onResize); };
     // The menu follows the deck as you build it; the opening odds menu takes its place.
     let seen = deckSignature();
-    sidingWatch = setInterval(() => {
+    sidingWatch = watchDeckPanel(() => {
       if (sidingPanel !== panel) return;
       if (!panel.isConnected || oddsPanel || window.currentLabel !== 'deck_constructor' || (window.deck?.data || 'This deck') !== name) { closeSiding(); return; }
       // Opened before the search panel was laid out: it docks once the panel is there.
@@ -7159,16 +8965,1032 @@
       if (now !== seen) { seen = now; status = ''; if (editing) { setSidingSlowDrag(true); refresh(); } else renderList(); return; }
       const first = document.querySelector('.dblite-siding-badge')?.parentElement, sx = first && /matrix\(([^)]+)\)/.exec(getComputedStyle(first).transform)?.[1].split(',')[0];
       if (editing && (document.querySelectorAll('.dblite-siding-badge').length !== marked || first && String(Number(sx)) !== markScale)) paintMarks();
-    }, 700);
+    });
   }
   // A floating menu closes on a click outside it; the docked one stays while you build the deck.
   // A press on a card of the deck is for the menu (a click plans the card), not a click outside it.
   document.addEventListener('pointerdown', e => { if (sidingPanel && !sidingPanel.classList.contains('dblite-odds-docked') && !sidingPanel.contains(e.target) && e.target !== sidingButton && !e.target.closest?.('#deck_constructor :is(.deck_cards,.side_cards,.extra_cards)')) closeSiding(); });
+  // Announced Genesys points (user, 2026-11-23): Konami posts a new set's points before DuelingBook lists them.
+  // While on, a card DuelingBook gives no points gets the announced value, in DuelingBook's own badges, deck total
+  // and the points filter; a card DuelingBook already lists keeps DuelingBook's value, so the list expires by itself.
+  // Local to this browser: DuelingBook's lobby and duels still use its own list.
+  // Keyed by DuelingBook id. Konami's TCG names differ from DuelingBook's (OCG translations): exact unless marked guessed.
+  // Source: Konami's Genesys blog post "Glorious Victors Points Update" (yugiohblog.konami.com, 2026/genesys/glorious-victors-points-update).
+  const ANNOUNCED_GENESYS = Object.freeze({ set: 'Glorious Victors', posted: '22 Nov 2026',
+    cards: [ // [DuelingBook id, Konami's name, points, how sure]
+      [18301, 'Zenet Revelator Nefertari', 5, 'guessed'], [18302, 'Zenet Revelator Amenhotep', 3, 'guessed'],
+      [18303, 'Zenet-Nakhte Sphinx', 25, ''], [18307, 'Zenet Per Aarkh', 7, 'guessed'], [18310, 'Zenet Cataract', 20, ''],
+      [18312, 'Cielo, the Veil of Raise Moon', 7, ''], [18315, 'Sharna, the Blade of Raise Moon', 4, 'guessed'],
+      [18316, 'Kulshe, the Beacon of Raise Moon', 4, 'guessed'], [18317, 'Squeeze, the New Moon of Raise Moon', 10, 'guessed'],
+      [18322, 'The Bright Lights of Raise Moon', 10, 'unsure'], [18331, 'Trirealm Rift Vilvortex', 20, 'guessed'],
+      [18332, 'Trirealm Rift Delectation', 13, 'unsure']] });
+  const ANNOUNCED_KEY = 'spellspeed-genesys-announced';
+  let announcedOn = (() => { try { return localStorage.getItem(ANNOUNCED_KEY) === '1'; } catch { return false; } })();
+  const announcedCards = new Set(); // card objects given an announced value (they had none)
+  function applyAnnounced() {
+    const cards = window.Cards, list = window.GenesysCards;
+    if (!Array.isArray(cards) || !Array.isArray(list)) return false;
+    const changed = new Set();
+    if (!announcedOn) {
+      for (let i = list.length - 1; i >= 0; i--) if (list[i]?.dbliteAnnounced) { changed.add(list[i].id); list.splice(i, 1); }
+      for (const card of announcedCards) { if (card.dbliteAnnounced) { delete card.points; delete card.dbliteAnnounced; changed.add(card.id); } }
+      announcedCards.clear();
+    } else {
+      for (const [id, , points] of ANNOUNCED_GENESYS.cards) {
+        const official = list.find(g => g.id == id && !g.dbliteAnnounced);
+        if (!official && !list.some(g => g.id == id)) { list.push({ id, p: points, dbliteAnnounced: true }); changed.add(id); }
+        for (const card of cards) {
+          if (card.id != id || card.dbliteAnnounced && card.points === points) continue;
+          if (official || card.points && !card.dbliteAnnounced) continue;
+          card.points = points; card.dbliteAnnounced = true; announcedCards.add(card); changed.add(id);
+        }
+      }
+    }
+    if (!changed.size) return false;
+    // Cards already on screen keep the points they were dealt: give them the new value, then let DuelingBook recount.
+    for (const arr of [window.deck_arr, window.side_arr, window.extra_arr, window.search_arr]) for (const front of arr || []) {
+      const id = front?.data?.('id');
+      if (!changed.has(id) && !changed.has(Number(id))) continue;
+      front.data('points', window.getPoints?.(id) ?? 0);
+      if (window.ShowingPoints) front.showPoints?.(); else front.clearPoints?.();
+      if (front[0]) delete front[0].dbliteSearchKey;
+    }
+    try { window.setLimits?.(); window.countPoints?.(); } catch { /* DuelingBook recounts on its next change. */ }
+    return true;
+  }
+  function setAnnounced(on) {
+    announcedOn = !!on;
+    try { localStorage.setItem(ANNOUNCED_KEY, announcedOn ? '1' : '0'); } catch { /* Kept for this page. */ }
+    if (controls.announced) controls.announced.checked = announcedOn;
+    if (applyAnnounced() && query) run();
+  }
+  // Card finishes, set here as in the duel view (DBLiteSpace.rarities/rarityOf/setRarity, the one store of them; rarity.js reads them):
+  // a row under the card preview, "Finish" and the presets as chips, then Custom ▸, which opens three small segmented rows (Art, Card,
+  // Title) over the card text, and the Rise toggle; a pip in the corner of each Deck, Extra and Side card that has a finish of its
+  // own other than Plain. Only while Looks are on and the 3D/looks script offers finishes (Spellspeed's duel view, where they are
+  // seen). The presets, their names and colours are the API's; right-click stays DuelingBook's.
+  const RARITY_CSS = `
+html #deck_constructor #preview_txt>.dblite-rarity-row{position:absolute;left:4px;right:4px;top:calc(3px * var(--dblite-ui-k,1));z-index:4;display:flex;flex-wrap:wrap;align-items:center;gap:calc(3px * var(--dblite-ui-k,1));font-size:calc(10px * var(--dblite-ui-k,1));line-height:1.2}
+.sp-rise-target{z-index:31;display:block;padding:0!important;margin:0!important;border:0!important;background:transparent!important;pointer-events:none;opacity:0}
+.sp-rise-target[hidden]{display:none}
+.sp-rise-target>canvas{display:block;width:100%;height:100%}
+.sp-rise-target.sp-lit,.sp-rise-target:focus-visible{opacity:.9}
+.sp-rise-target:focus-visible{outline:2px solid #fff4bd;outline-offset:2px}
+.sp-rare-stage:has(.sp-rise-target.sp-lit)>.od-card{box-shadow:0 0 0 1px #fff4bd75,0 calc(var(--cw) * .04) calc(var(--cw) * .1) #0008}
+#deck_constructor .dblite-rarity-row>b{font-weight:700;opacity:.7;margin-right:calc(1px * var(--dblite-ui-k,1))}
+#deck_constructor .dblite-finish-chip{display:inline-flex;align-items:center;gap:calc(3px * var(--dblite-ui-k,1));height:calc(18px * var(--dblite-ui-k,1));margin:0;padding:0 calc(5px * var(--dblite-ui-k,1));min-height:0;min-width:0;box-sizing:border-box;font:inherit;font-weight:600;text-transform:none;letter-spacing:0;color:inherit;background:transparent;border:1px solid color-mix(in srgb,currentColor 35%,transparent);border-radius:calc(9px * var(--dblite-ui-k,1));cursor:pointer;white-space:nowrap;line-height:1}
+#deck_constructor .dblite-finish-chip:is(:hover,:focus-visible){border-color:color-mix(in srgb,currentColor 70%,transparent);outline:none}
+#deck_constructor .dblite-finish-chip:is([aria-pressed=true],[aria-expanded=true]){background:color-mix(in srgb,var(--dblite-rarity-colour,#e7c35a) 30%,transparent);border-color:color-mix(in srgb,var(--dblite-rarity-colour,#e7c35a) 80%,transparent)}
+#deck_constructor .dblite-finish-chip.dblite-finish-rise[aria-pressed]{background:transparent;border-color:color-mix(in srgb,currentColor 35%,transparent)}
+#deck_constructor .dblite-rise-switch{position:relative;flex:none;width:calc(18px * var(--dblite-ui-k,1));height:calc(10px * var(--dblite-ui-k,1));border-radius:calc(5px * var(--dblite-ui-k,1));background:color-mix(in srgb,currentColor 28%,transparent)}
+#deck_constructor .dblite-rise-switch::after{content:"";position:absolute;top:calc(1px * var(--dblite-ui-k,1));left:calc(1px * var(--dblite-ui-k,1));width:calc(8px * var(--dblite-ui-k,1));height:calc(8px * var(--dblite-ui-k,1));border-radius:50%;background:currentColor;transition:transform .15s}
+#deck_constructor .dblite-finish-rise[aria-pressed=true] .dblite-rise-switch{background:#e7c35a}
+#deck_constructor .dblite-finish-rise[aria-pressed=true] .dblite-rise-switch::after{transform:translateX(calc(8px * var(--dblite-ui-k,1)));background:#1b1f27}
+@media(prefers-reduced-motion:reduce){#deck_constructor .dblite-rise-switch::after{transition:none}}
+#deck_constructor .dblite-finish-chip[aria-disabled=true]{cursor:default;opacity:.65;border-style:dashed}
+#deck_constructor .dblite-finish-preset::before{content:"";flex:none;width:calc(6px * var(--dblite-ui-k,1));height:calc(6px * var(--dblite-ui-k,1));border-radius:50%;background:var(--dblite-rarity-colour,#e7c35a);opacity:.45}
+#deck_constructor .dblite-finish-preset[aria-pressed=true]::before{opacity:1}
+#deck_constructor .dblite-rarity-pop{position:absolute;left:0;right:0;top:calc(100% + 2px * var(--dblite-ui-k,1));display:grid;grid-template-columns:auto 1fr;align-items:center;gap:calc(3px * var(--dblite-ui-k,1)) calc(5px * var(--dblite-ui-k,1));padding:calc(4px * var(--dblite-ui-k,1));border-radius:calc(7px * var(--dblite-ui-k,1));background:var(--dbetter-panel,#141b2b);color:var(--dbetter-text,#e9edf5);border:1px solid #ffffff2e;box-shadow:0 8px 22px #0009;font-size:calc(10px * var(--dblite-ui-k,1))}
+html:not(.dbetter-night) #deck_constructor .dblite-rarity-pop{background:#fbfaf6;color:#1b1f27;border-color:#0003}
+#deck_constructor .dblite-rarity-pop[hidden]{display:none}
+#deck_constructor .dblite-rarity-pop>b{font-weight:700;opacity:.7}
+#deck_constructor .dblite-finish-seg{position:static!important;display:flex;flex-wrap:wrap;gap:calc(2px * var(--dblite-ui-k,1))}
+#deck_constructor .dblite-finish-seg>button{margin:0;padding:calc(2px * var(--dblite-ui-k,1)) calc(5px * var(--dblite-ui-k,1));min-height:0;min-width:0;font:inherit;font-weight:600;text-transform:none;letter-spacing:0;color:inherit;background:transparent;border:1px solid color-mix(in srgb,currentColor 25%,transparent);border-radius:4px;cursor:pointer;line-height:1.2}
+#deck_constructor .dblite-finish-seg>button:is(:hover,:focus-visible){background:color-mix(in srgb,currentColor 14%,transparent);outline:none}
+#deck_constructor .dblite-finish-seg>button[aria-checked=true]{background:color-mix(in srgb,#e7c35a 30%,transparent);border-color:color-mix(in srgb,#e7c35a 80%,transparent)}
+html #deck_constructor.dblite-rarity-on #preview_txt{box-sizing:border-box!important;padding-top:var(--dblite-finish-pad,calc(30px * var(--dblite-ui-k,1)))!important}
+/* The row is a band of its own (user, 2026-11-28): OverlayScrollbars moves the host padding into the scrolling viewport, so the text scrolled under the row. The viewport starts below the band instead, and so does its scrollbar. */
+html #deck_constructor.dblite-rarity-on #preview_txt>.os_viewport{top:0!important;padding-top:4px!important;height:calc(100% + 4px)!important}
+html #deck_constructor.dblite-rarity-on #preview_txt>.os-scrollbar-vertical{top:var(--dblite-finish-pad,calc(30px * var(--dblite-ui-k,1)))!important}
+#deck_constructor .dblite-rarity-pip{position:absolute;z-index:6;top:calc(5px * var(--dblite-pip-k,1));right:calc(5px * var(--dblite-pip-k,1));width:calc(10px * var(--dblite-pip-k,1));height:calc(10px * var(--dblite-pip-k,1));border-radius:50%;background:var(--dblite-rarity-colour,#e7c35a);box-shadow:0 0 0 calc(1px * var(--dblite-pip-k,1)) #000b;pointer-events:auto}`;
+  const RARITY_CARDS = '#deck_constructor :is(.deck_card,.extra_card,.side_card)';
+  let rarityStyle = null, rarityRow = null, rarityShown = '', rarityPips = '', rarityVersion = 0, rarityOutside = null, rarityBuilt = '';
+  window.addEventListener('dblite-rarity', () => { rarityVersion++; });
+  window.addEventListener('storage', event => { if (event.key === 'dblite-finish-cards' || event.key === 'dblite-rarity-cards' || event.key === null) rarityVersion++; });
+  function rarityApi() {
+    const S = window.DBLiteSpace;
+    if (typeof S?.rarities !== 'function' || typeof S.rarityOf !== 'function' || typeof S.setRarity !== 'function' || window.DBLiteLooks?.on?.() !== true) return null;
+    let list = [];
+    try { list = Array.from(S.rarities() || []).map(r => (typeof r === 'string' ? { id: r, label: r } : r && r.id != null ? { id: String(r.id), label: String(r.label || r.name || r.id), colour: typeof (r.colour || r.color) === 'string' ? r.colour || r.color : '' } : null)).filter(Boolean); } catch { return null; }
+    return list.length ? { S, list } : null;
+  }
+  const rarityOfName = (api, name) => { try { return api.S.rarityOf(name) ?? null; } catch { return null; } };
+  const safeColour = value => /^(#[0-9a-f]{3,8}|rgba?\([\d\s.,%]+\)|hsla?\([\d\s.,%deg]+\))$/i.test(value || '') ? value : '';
+  const tint = (node, r) => { const colour = safeColour(r?.colour); if (colour) node.style.setProperty('--dblite-rarity-colour', colour); else node.style.removeProperty('--dblite-rarity-colour'); };
+  // Plain (as printed): nothing laid over the card. Without rarity.js, the first preset is.
+  const plainFinish = (id, api) => { if (!id) return true; const R = window.DBLiteRarity; return typeof R?.isPlain === 'function' ? R.isPlain(id) : id === api?.list?.[0]?.id; };
+  // A finish's name and colour: a preset's from the API, a mix of its own from rarity.js ("Custom: Foil art · Gold title").
+  function finishInfo(api, id) {
+    const preset = api.list.find(r => r.id === id), R = window.DBLiteRarity;
+    if (preset) return preset;
+    if (!id || typeof R?.describe !== 'function') return null;
+    return { id, label: `${R.label(id)}: ${R.describe(id)}`, colour: R.colour(id) };
+  }
+  // The card's own finish, else Customize's: what the Custom rows start from.
+  function finishBase(api, name) {
+    const R = window.DBLiteRarity; let base = 'plain'; try { base = api.S.get?.()?.rarity || 'plain'; } catch { /* Plain. */ }
+    return R.parts(rarityOfName(api, name) || base);
+  }
+  function closeRarityList(focusLine = false) {
+    const pop = rarityRow?.querySelector('.dblite-rarity-pop'), line = rarityRow?.querySelector('.dblite-finish-custom');
+    if (rarityOutside) { document.removeEventListener('pointerdown', rarityOutside, true); rarityOutside = null; }
+    if (!pop || pop.hidden) return;
+    pop.hidden = true; line?.setAttribute('aria-expanded', 'false'); if (line) line.textContent = 'Custom ▸'; previewTry = null;
+    if (focusLine) line?.focus();
+  }
+  // Custom ▸: the three parts, each a segmented row; a choice is set at once and the rows stay open (three parts in one go).
+  function openRarityList(api, name, root) {
+    const R = window.DBLiteRarity, pop = rarityRow.querySelector('.dblite-rarity-pop'), line = rarityRow.querySelector('.dblite-finish-custom');
+    if (!R?.PARTS || !pop || !line) return;
+    const rows = [];
+    for (const [part, title] of [['art', 'Art'], ['card', 'Card'], ['title', 'Title']]) {
+      const seg = element('div', '', 'dblite-finish-seg'); seg.setAttribute('role', 'radiogroup'); seg.setAttribute('aria-label', title);
+      for (const [value, label] of Object.entries(R.PARTS[part])) {
+        const b = element('button', label); b.type = 'button'; b.dataset.part = part; b.dataset.value = value; b.setAttribute('role', 'radio');
+        const mix = () => R.compose({ ...finishBase(api, name), [part]: value });
+        b.addEventListener('mouseenter', () => { riseHalt(); previewTry = mix(); rarityControls(root); });
+        b.addEventListener('mouseleave', () => { previewTry = null; rarityControls(root); });
+        b.addEventListener('click', event => {
+          event.stopPropagation(); previewTry = null;
+          try { api.S.setRarity(name, mix()); } catch { /* Not stored. */ }
+          rarityVersion++; rarityControls(root);
+        });
+        seg.append(b);
+      }
+      rows.push(element('b', title), seg);
+    }
+    pop.replaceChildren(...rows); pop.hidden = false; line.setAttribute('aria-expanded', 'true'); line.textContent = 'Custom ▾';
+    markFinish(api, name);
+    (pop.querySelector('[aria-checked=true]') || pop.querySelector('button'))?.focus();
+    rarityOutside = event => { if (!rarityRow?.contains(event.target)) closeRarityList(); };
+    document.addEventListener('pointerdown', rarityOutside, true);
+  }
+  // The chips and the Custom rows say what the card has now.
+  function markFinish(api, name) {
+    if (!rarityRow) return;
+    const R = window.DBLiteRarity, now = name ? rarityOfName(api, name) : null, custom = !!now && !api.list.some(r => r.id === now) && !plainFinish(now, api);
+    for (const chip of rarityRow.querySelectorAll('.dblite-finish-preset')) {
+      const r = api.list.find(x => x.id === chip.dataset.rarity), on = now === chip.dataset.rarity;
+      chip.setAttribute('aria-pressed', String(on));
+      chip.title = on ? `${r?.label}: chosen (choose it again: back to the default)` : `Show "${name}" with the ${r?.label} finish in Spellspeed's duel view`;
+    }
+    const more = rarityRow.querySelector('.dblite-finish-custom');
+    if (more) { more.setAttribute('aria-pressed', String(custom)); const info = custom ? finishInfo(api, now) : null; tint(more, info); more.title = custom ? info.label : 'Mix a finish of your own: Art, Card and Title'; }
+    if (typeof R?.parts === 'function') { const p = finishBase(api, name); for (const b of rarityRow.querySelectorAll('.dblite-rarity-pop [data-part]')) b.setAttribute('aria-checked', String(p[b.dataset.part] === b.dataset.value)); }
+  }
+  function rarityKeys(event) {
+    const pop = rarityRow?.querySelector('.dblite-rarity-pop');
+    if (!pop || pop.hidden) return;
+    if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeRarityList(true); return; }
+    const items = [...pop.querySelectorAll('button')], at = items.indexOf(document.activeElement);
+    const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
+    if (!step || at < 0) return;
+    event.preventDefault(); event.stopPropagation(); items[Math.max(0, Math.min(items.length - 1, at + step))].focus();
+  }
+  // Rise is an action on the inspected artwork. Look up the silhouette only after a card
+  // settles, and keep it through the handover from our quick preview to the same print.
+  const RISE_KEY = 'dblite-preview-rise';
+  let riseWanted = true; try { riseWanted = localStorage.getItem(RISE_KEY) !== '0'; } catch { /* On. */ }
+  let riseCard = null, riseButton = null, riseRun = null, riseTimer = 0, risePress = null, riseRequest = 0;
+  function riseHalt() { riseRequest++; const run = riseRun; riseRun = null; run?.stop(); }
+  function riseCancel() {
+    clearTimeout(riseTimer); riseHalt(); riseCard = null; risePress = null;
+    riseButton?.remove(); riseButton = null;
+  }
+  function riseSource() {
+    return quickFor && quick?.isConnected ? quick : document.querySelector('#deck_constructor #preview');
+  }
+  function risePlace() {
+    if (!riseButton || !riseCard) return;
+    const stage = previewStage?.isConnected && !previewStage.hidden ? previewStage.firstElementChild : null;
+    const { x, y, w, h } = riseCard.window;
+    const box = stage ? null : riseSource()?.getBoundingClientRect();
+    if (!stage && !box?.width) { riseButton.hidden = true; return; }
+    riseButton.hidden = false;
+    const parent = stage || document.body;
+    if (riseButton.parentElement !== parent) parent.append(riseButton);
+    Object.assign(riseButton.style, stage ?
+      { position: 'absolute', left: x * 100 + '%', top: y * 100 + '%', width: w * 100 + '%', height: h * 100 + '%' } :
+      { position: 'fixed', left: box.left + x * box.width + 'px', top: box.top + y * box.height + 'px', width: w * box.width + 'px', height: h * box.height + 'px' });
+  }
+  function riseStart(card) {
+    if (!card || card !== riseCard) return;
+    riseHalt();
+    const request = riseRequest;
+    const play = mask => {
+      if (!mask || request !== riseRequest || card !== riseCard || !riseWanted || window.currentLabel !== 'deck_constructor') return;
+      const box = riseSource()?.getBoundingClientRect();
+      if (!box?.width) return;
+      riseRun = window.DBLiteCast.preview(box, card.info, { alive: () => request === riseRequest && riseCard === card && window.currentLabel === 'deck_constructor', tag: card.info.key, mask });
+    };
+    if (card.mask) play(card.mask); else prepareRise(card).then(play);
+  }
+  function riseGlow(mask) {
+    // Draw only the mask, never the card picture. Remove its centre to leave a narrow lit edge.
+    const canvas = document.createElement('canvas'); canvas.width = 160; canvas.height = Math.max(1, Math.round(160 * mask.alpha.height / mask.alpha.width));
+    const g = canvas.getContext('2d'); if (!g) return null;
+    g.shadowColor = '#fff4bd'; g.shadowBlur = 3; g.drawImage(mask.alpha, 0, 0, canvas.width, canvas.height);
+    g.shadowBlur = 0; g.globalCompositeOperation = 'destination-out'; g.drawImage(mask.alpha, 0, 0, canvas.width, canvas.height);
+    return canvas;
+  }
+  function riseTrack(key, data) {
+    const source = riseSource(), $ = window.jQuery, cast = window.DBLiteCast;
+    const d = data || ($ && source ? $(source).data() : null), art = source?.querySelector('img.pic')?.getAttribute('src') || '';
+    if (!riseWanted || !cast?.previewMask || !key || !d?.name || !art || source.style.display === 'none' || window.currentLabel !== 'deck_constructor' || !rarityApi()) { if (riseCard) riseCancel(); return; }
+    if (riseCard?.info.key === key && riseCard.info.art === art) return;
+    riseCancel();
+    const info = { id: d.id, key, name: d.name, art, faceUp: true, record: { card_type: d.card_type, monster_color: d.monster_color, pendulum: d.pendulum, attribute: d.attribute } };
+    // A native preview may have the new name while its previous picture is still underneath.
+    const picture = /\/(?:low-res|card-pics|small)\/(\d+)\.jpg/.exec(art);
+    if (!picture || String(d.id) !== picture[1]) return;
+    const pend = [true, 1, '1'].includes(d.pendulum);
+    const card = riseCard = { info, mask: null, window: pend ? { x: 17/268, y: 70/391, w: 234/268, h: 173/391 } : { x: 32/268, y: 71/391, w: 205/268, h: 205/391 } };
+    riseTimer = setTimeout(() => prepareRise(card), 140);
+  }
+  function prepareRise(card) {
+    if (card.ready) return card.ready;
+    card.ready = window.DBLiteCast.previewMask(card.info).then(mask => {
+      if (riseCard !== card) return null;
+      if (!mask) {
+        const toggle = rarityRow?.querySelector('.dblite-finish-rise');
+        if (toggle) toggle.title = 'Rise is enabled. No usable cut-out is available for this artwork with the current motion settings.';
+        return null;
+      }
+      card.mask = mask;
+      const button = riseButton = element('button', '', 'sp-rise-target'); button.type = 'button';
+      button.title = 'Raise ' + card.info.name; button.setAttribute('aria-label', button.title);
+      const glow = riseGlow(mask); if (glow) button.append(glow);
+      button.addEventListener('click', event => { event.stopPropagation(); riseStart(card); });
+      risePlace();
+      return mask;
+    }).catch(() => null);
+    return card.ready;
+  }
+  const inViewer = e => !!e.target?.closest?.('#deck_constructor #preview,.sp-rare-stage,.sp-rise-target');
+  function overArt(e, card) {
+    const b = riseSource()?.getBoundingClientRect(), a = card.window;
+    return b?.width > 0 && e.clientX >= b.left + b.width * a.x && e.clientX <= b.left + b.width * (a.x+a.w) && e.clientY >= b.top + b.height * a.y && e.clientY <= b.top + b.height * (a.y+a.h);
+  }
+  // Observe the viewer's own pointer stream. Its drag (and DBuddy's inspect gesture) keeps
+  // ownership of the pointer; a click or tap on the art plays the same action as the button.
+  document.addEventListener('pointerdown', e => {
+    if (!riseCard || e.button !== 0 || !inViewer(e) || !overArt(e,riseCard)) return;
+    risePress = { id: e.pointerId, x: e.clientX, y: e.clientY, card: riseCard };
+  }, true);
+  document.addEventListener('pointermove', e => {
+    if (risePress && risePress.id === e.pointerId && Math.hypot(e.clientX-risePress.x,e.clientY-risePress.y) > 6) risePress = null;
+    if (riseButton) riseButton.classList.toggle('sp-lit', inViewer(e));
+  }, true);
+  document.addEventListener('pointerout', e => {
+    if (riseButton && inViewer(e) && !e.relatedTarget?.closest?.('#deck_constructor #preview,.sp-rare-stage')) riseButton.classList.remove('sp-lit');
+  }, true);
+  document.addEventListener('pointerup', e => {
+    if (!risePress || e.pointerId !== risePress.id) return;
+    const press = risePress; risePress = null;
+    if (press.card === riseCard && inViewer(e) && Math.hypot(e.clientX-press.x,e.clientY-press.y) <= 6 && overArt(e,press.card)) riseStart(press.card);
+  }, true);
+  document.addEventListener('pointercancel', e => { if (risePress?.id === e.pointerId) risePress = null; }, true);
+  window.addEventListener('resize', risePlace);
+  window.addEventListener('scroll', risePlace, true);
+  function riseToggle(root) {
+    riseWanted = !riseWanted;
+    try { localStorage.setItem(RISE_KEY, riseWanted ? '1' : '0'); } catch { /* For this page. */ }
+    riseCancel(); rarityControls(root);
+  }
+  // The preview with its rarity (user, 2026-11-26): a copy of DuelingBook's preview card laid exactly over it and dressed by rarity.js
+  // (the same look as the duel view). A drag turns it in 3D, the light following the tilt so a foil shines; let go, it springs back;
+  // a double click puts it straight. Hovering an entry of the Rarity list shows that rarity on it. Its own pictures only, nothing sent.
+  const PREVIEW_CSS = `
+.sp-rare-stage{position:fixed;z-index:30;perspective:900px;touch-action:none;cursor:grab}
+.sp-rare-stage.sp-turning{cursor:grabbing}
+.sp-rare-stage>.od-card{position:absolute;inset:0;border-radius:calc(var(--cw) * .035);transform-style:preserve-3d;transform:rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg));transition:transform .55s cubic-bezier(.2,1.5,.4,1);box-shadow:0 calc(var(--cw) * .04) calc(var(--cw) * .1) #0008}
+.sp-rare-stage.sp-turning>.od-card{transition:none}
+.sp-rare-stage>.od-card>.face{position:absolute;inset:0;overflow:hidden;border-radius:inherit;pointer-events:none}
+.sp-rare-stage>.od-card>.face>.cardfront{position:absolute!important;left:0!important;top:0!important;margin:0!important;transform-origin:0 0!important;scale:none!important;translate:none!important}
+.sp-rare-stage[hidden]{display:none}
+#deck_constructor.sp-preview-covered :is(#preview,.sp-quick-preview){visibility:hidden!important}
+@media(prefers-reduced-motion:reduce){.sp-rare-stage>.od-card{transition:none}}`;
+  let previewStage = null, previewKey = '', previewStyle = null, previewTry = null;
+  // While the copy is shown, DuelingBook's card under it is hidden (its place and its updates kept): a turned copy never shows it
+  // behind. Set in the same task as the copy, so no frame has both or neither.
+  let coverReady = true;
+  function coverPreview() { const on = !!previewStage?.isConnected && !previewStage.hidden && coverReady, root = document.getElementById('deck_constructor'); if (root && root.classList.contains('sp-preview-covered') !== on) root.classList.toggle('sp-preview-covered', on); if (riseButton && (previewStage?.hidden ? riseButton.parentElement !== document.body : !riseButton.isConnected)) risePlace(); }
+  // Hovering cards stays DuelingBook's own speed (player report, 2026-11-26: the preview lagged): the copy is laid over the preview only
+  // for a card with a rarity other than Common, while the Rarity list is open, or during a drag. When DuelingBook shows another card, a
+  // copy of the last one is hidden at once (no layout read), and the line and the copy follow the last card hovered, 60 ms later.
+  let previewWatch = null, previewWatched = null, previewTimer = 0;
+  const previewPressable = new WeakSet();
+  const previewName = source => source?.querySelector('.name_txt')?.textContent.trim() || '';
+  function watchPreview(root) {
+    const source = root?.querySelector('#preview') || null;
+    if (source === previewWatched) return;
+    previewWatch?.disconnect(); previewWatched = source; clearTimeout(previewTimer);
+    if (!source || typeof MutationObserver !== 'function') return;
+    previewWatch ||= new MutationObserver(records => {
+      if (records.every(r => r.target.closest?.('.dblite-rarity-row') || r.target.parentElement?.closest('.dblite-rarity-row'))) return;
+      const name = previewName(previewWatched);
+      if (previewStage && !previewStage.hidden && !previewStage.classList.contains('sp-turning') && previewStage.firstElementChild?.getAttribute('aria-label') !== name) { previewStage.hidden = true; coverPreview(); }
+      try { const $ = window.jQuery; if ($ && !(quickFor && quick?.isConnected) && previewWatched.style.display !== 'none') riseTrack(quickId(previewWatched, $)); } catch { /* No rise. */ }
+      clearTimeout(previewTimer);
+      previewTimer = setTimeout(() => requestAnimationFrame(() => { try { rarityControls(document.getElementById('deck_constructor'), true); } catch { /* The next tick draws it. */ } }), 60);
+    });
+    previewWatch.observe(source, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['src'] });
+    // A press on a Common card's preview makes the copy there and then and turns it like any other (hovering stays free).
+    if (!previewPressable.has(source)) {
+      previewPressable.add(source);
+      source.addEventListener('pointerdown', event => {
+        if (event.button !== 0 || previewStage && !previewStage.hidden) return;
+        const root = document.getElementById('deck_constructor'), api = root && window.currentLabel === 'deck_constructor' ? rarityApi() : null, name = previewName(source);
+        let dbuddy = false; try { dbuddy = api?.S.rarityOwner?.() === 'dbuddy'; } catch { /* Ours. */ }
+        if (!api || dbuddy || !name || !root.contains(source)) return;
+        try { previewRarity(root, name, rarityOfName(api, name), true); previewStage?.__start?.(event); } catch { /* DuelingBook's own preview stays. */ }
+      });
+    }
+  }
+  function unwatchPreview() { previewWatch?.disconnect(); previewWatched = null; clearTimeout(previewTimer); }
+  function previewRarity(root, name, id, press = false, from = null) {
+    const R = window.DBLiteRarity, source = from || root?.querySelector('#preview');
+    const shown = previewTry || id || window.DBLiteSpace?.get?.()?.rarity || '', listOpen = !!previewTry && rarityRow?.querySelector('.dblite-rarity-pop')?.hidden === false, turning = !!previewStage?.classList.contains('sp-turning');
+    // Common (as printed) is DuelingBook's own picture: nothing over it.
+    if (R && name && source && !press && !listOpen && !turning && plainFinish(shown)) { if (previewStage) previewStage.hidden = true; coverPreview(); previewKey = ''; return; }
+    const box = source?.getBoundingClientRect();
+    if (!R || !name || !box?.width || !box.height) { previewStage?.remove(); previewStage = null; coverPreview(); previewKey = ''; return; }
+    if (!previewStyle?.isConnected) { previewStyle = element('style'); previewStyle.id = 'dblite-rarity-preview'; previewStyle.textContent = PREVIEW_CSS; document.head.append(previewStyle); }
+    R.install();
+    if (!previewStage) {
+      previewStage = element('div', '', 'sp-rare-stage'); previewStage.setAttribute('role', 'group'); previewStage.setAttribute('aria-label', 'Card preview');
+      const card = element('div', '', 'od-card'); previewStage.append(card); document.body.append(previewStage);
+      // Turned by a drag: about 25 degrees at most, the light on the side it turns to.
+      let from = null;
+      const tilt = (rx, ry) => { card.style.setProperty('--rx', `${rx.toFixed(1)}deg`); card.style.setProperty('--ry', `${ry.toFixed(1)}deg`); card.style.setProperty('--mx', `${Math.round(50 + ry * 2)}%`); card.style.setProperty('--my', `${Math.round(45 - rx * 2)}%`); };
+      const start = event => { event.preventDefault(); event.stopPropagation(); riseHalt(); from = { x: event.clientX, y: event.clientY }; previewStage.classList.add('sp-turning'); try { previewStage.setPointerCapture?.(event.pointerId); } catch { /* The stage's own moves still turn it. */ } };
+      previewStage.__start = start;
+      previewStage.addEventListener('pointerdown', event => { if (event.button === 0) start(event); });
+      previewStage.addEventListener('pointermove', event => {
+        if (!from) { const b = previewStage.getBoundingClientRect(); card.style.setProperty('--mx', `${Math.round((event.clientX - b.left) / b.width * 100)}%`); card.style.setProperty('--my', `${Math.round((event.clientY - b.top) / b.height * 100)}%`); return; }
+        const k = 50 / Math.max(120, previewStage.offsetWidth); tilt(Math.max(-25, Math.min(25, -(event.clientY - from.y) * k)), Math.max(-25, Math.min(25, (event.clientX - from.x) * k)));
+      });
+      const release = () => { if (!from) return; from = null; previewStage.classList.remove('sp-turning'); tilt(0, 0); card.style.removeProperty('--mx'); card.style.removeProperty('--my');
+        // Once it has sprung back, a Common card's copy goes again.
+        setTimeout(() => { try { if (!from) rarityControls(document.getElementById('deck_constructor'), true); } catch { /* The next tick does it. */ } }, 600); };
+      for (const type of ['pointerup', 'pointercancel']) previewStage.addEventListener(type, release);
+      previewStage.addEventListener('pointerleave', () => { if (!from) { card.style.removeProperty('--mx'); card.style.removeProperty('--my'); } });
+      previewStage.addEventListener('dblclick', event => { event.stopPropagation(); release(); tilt(0, 0); });
+      for (const type of ['mousedown', 'click', 'contextmenu']) previewStage.addEventListener(type, event => event.stopPropagation());
+    }
+    previewStage.hidden = false; coverPreview();
+    const card = previewStage.firstElementChild, pic = source.querySelector('img.pic')?.getAttribute('src') || '';
+    const place = `${Math.round(box.left)},${Math.round(box.top)},${Math.round(box.width)},${Math.round(box.height)}`;
+    if (previewStage.dataset.place !== place) { previewStage.dataset.place = place; Object.assign(previewStage.style, { left: `${box.left}px`, top: `${box.top}px`, width: `${box.width}px`, height: `${box.height}px` }); previewStage.style.setProperty('--cw', `${box.width}px`); previewKey = ''; }
+    const key = `${name}|${pic}|${shown}|${place}`;
+    if (key === previewKey) return;
+    previewKey = key;
+    // A fresh copy of DuelingBook's card, scaled to its place; no ids (they are DuelingBook's).
+    const copy = source.cloneNode(true); copy.removeAttribute('id'); copy.removeAttribute('style'); copy.removeAttribute('aria-hidden'); copy.classList.remove('sp-quick-preview'); copy.classList.add('cardfront'); copy.querySelectorAll('[id]').forEach(n => n.removeAttribute('id'));
+    copy.style.transform = `scale(${(box.width / 813).toFixed(4)})`; copy.style.width = '813px'; copy.style.height = '1185px';
+    // The duel view's own rule for a card face scales its front by --s: the same here.
+    const face = element('div', '', 'face'); face.style.setProperty('--s', (box.width / 813).toFixed(4)); face.append(copy);
+    R.strip(card, card.__look); card.replaceChildren(face); card.setAttribute('aria-label', name);
+    // The copy's pictures may come a few frames later: until they are there, the card under it stays seen (no blank).
+    const loading = [...copy.getElementsByTagName('img')].filter(img => { img.removeAttribute('loading'); return !img.complete; });
+    if (loading.length) { coverReady = false; coverPreview(); Promise.all(loading.map(img => img.decode?.().catch(() => {}))).then(() => { if (window.document && previewStage?.isConnected && previewStage.firstElementChild === card && card.contains(copy)) { coverReady = true; coverPreview(); } }); }
+    else { coverReady = true; coverPreview(); }
+    card.__look = R.decorate(card, plainFinish(shown) ? '' : shown, { face, name });
+    risePlace();
+  }
+  // The Deck Constructor's wait, drawn by Spellspeed (player, 2026-11-26): while DuelingBook asks its server for the decks
+  // (its own #dim shown by showDim, hidden by hideDim), a deck of paper card backs is shuffled and dealt into a fan in the middle
+  // of the constructor, in a loop; when DuelingBook is done, the fan flies apart (260 ms) over the deck that appears. Nothing waits
+  // for it: it lies over the page without taking a click, and is gone the moment it has flown. Transform and opacity only; with
+  // reduced motion a still fan. Waits under 150 ms show nothing.
+  const DEAL_CSS = `
+.sp-deal{position:fixed;width:0;height:0;pointer-events:none;contain:layout style}
+.sp-deal.sp-soon{animation:sp-deal-in .18s .15s both}@keyframes sp-deal-in{from{opacity:0}to{opacity:1}}
+.sp-deal>i{position:absolute;left:-32px;top:-47px;width:64px;height:93px;border-radius:5px;box-sizing:border-box;
+  background:radial-gradient(ellipse 34% 26% at 50% 50%,#0000 58%,#1d2433 60% 66%,#0000 68%),repeating-linear-gradient(45deg,#1d243314 0 1px,#0000 1px 5px),#efe6cf;
+  border:2px solid #1d2433;box-shadow:inset 0 0 0 3px #efe6cf,inset 0 0 0 4px #1d243399,0 1px 2px #0005;
+  transform-origin:50% 130%;transform:translate(calc(var(--k) * -.7px),calc(var(--k) * -.7px));
+  animation:sp-deal 2.6s cubic-bezier(.45,.05,.3,1) infinite;will-change:transform}
+@keyframes sp-deal{
+  0%,6%{transform:translate(calc(var(--k) * -.7px),calc(var(--k) * -.7px))}
+  15%{transform:translate(calc(var(--side) * 36px),calc(var(--k) * -.7px)) rotate(calc(var(--side) * 5deg))}
+  27%,34%{transform:translate(calc(var(--k) * -.7px),calc(var(--k) * -.7px))}
+  55%,80%{transform:rotate(var(--a)) translateY(-10px)}
+  94%,100%{transform:translate(calc(var(--k) * -.7px),calc(var(--k) * -.7px))}}
+.sp-deal.sp-out>i{animation:none;transition:transform .26s cubic-bezier(.3,0,.8,.6),opacity .26s linear;opacity:0}
+@media(prefers-reduced-motion:reduce){.sp-deal>i{animation:none;transform:rotate(var(--a)) translateY(-10px)}.sp-deal.sp-out>i{transition:opacity .15s linear}}
+html.sp-deck-loading #dim>:not(.background),html.sp-deck-loading .sa-load{visibility:hidden!important}`;
+  let dealStyle = null, dealNode = null, dealTimer = 0, dimWatch = null, dimWatched = null;
+  const dimShown = dim => !!dim && dim.style.display !== 'none' && dim.isConnected && getComputedStyle(dim).display !== 'none';
+  let dealAt = 0;
+  function dealStart(opening = false) {
+    if (dealNode || !opening && window.currentLabel !== 'deck_constructor') return;
+    const root = document.getElementById('deck_constructor'), laid = root?.getBoundingClientRect();
+    // Opening, the constructor may not be laid out yet: the middle of the window then.
+    const box = laid?.width ? laid : opening ? { left: 0, top: 0, width: innerWidth, height: innerHeight } : null;
+    if (!box) return;
+    if (!dealStyle?.isConnected) { dealStyle = element('style'); dealStyle.id = 'dblite-deck-deal'; dealStyle.textContent = DEAL_CSS; document.head.append(dealStyle); }
+    dealNode = element('div', '', 'sp-deal'); dealNode.setAttribute('aria-hidden', 'true');
+    const z = parseInt(getComputedStyle(document.getElementById('dim')).zIndex, 10);
+    Object.assign(dealNode.style, { left: `${box.left + box.width / 2}px`, top: `${box.top + box.height / 2}px`, zIndex: String(Number.isFinite(z) ? z + 1 : 9999) });
+    for (let k = 0; k < 7; k++) {
+      const card = element('i');
+      card.style.setProperty('--k', String(k)); card.style.setProperty('--side', k % 2 ? '1' : '-1'); card.style.setProperty('--a', `${(k - 3) * 10}deg`);
+      dealNode.append(card);
+    }
+    dealAt = performance.now(); if (opening) dealNode.classList.add('sp-soon');
+    document.body.append(dealNode); document.documentElement.classList.add('sp-deck-loading');
+    clearTimeout(dealSafety); dealSafety = setTimeout(dealEnd, 10000);
+  }
+  let dealSafety = 0;
+  function dealEnd() {
+    clearTimeout(dealTimer); dealTimer = 0;
+    document.documentElement.classList.remove('sp-deck-loading');
+    const node = dealNode; dealNode = null; clearTimeout(dealSafety);
+    if (!node) return;
+    // Over before it was seen (it fades in after 150 ms): gone at once.
+    if (node.classList.contains('sp-soon') && performance.now() - dealAt < 160) { node.remove(); return; }
+    // Each card flies off from where it is now, outward along its place in the fan.
+    const cards = [...node.children], now = cards.map(card => getComputedStyle(card).transform);
+    cards.forEach((card, k) => { card.style.animation = 'none'; card.style.transform = now[k] === 'none' ? '' : now[k]; });
+    node.classList.add('sp-out');
+    void node.offsetWidth;
+    cards.forEach((card, k) => { const a = (k - 3) * 10; card.style.transform = `rotate(${a * 1.6}deg) translate(${(k - 3) * 46}px,${-150 - Math.abs(k - 3) * 10}px) scale(.9)`; });
+    setTimeout(() => node.remove(), 300);
+  }
+  function dealWatch() {
+    const dim = document.getElementById('dim');
+    if (!dim || dim === dimWatched || typeof MutationObserver !== 'function') return;
+    dimWatch?.disconnect(); dimWatched = dim;
+    const check = () => {
+      if (dimShown(dimWatched) && window.currentLabel === 'deck_constructor') { if (!dealNode && !dealTimer) dealTimer = setTimeout(() => { dealTimer = 0; if (dimShown(dimWatched)) dealStart(); }, 150); }
+      else if (dealNode || dealTimer) dealEnd();
+    };
+    dimWatch = new MutationObserver(check);
+    dimWatch.observe(dim, { attributes: true, attributeFilter: ['style', 'class'] });
+    check();
+  }
+  // The hovered card at once (player, 2026-11-26: "we can do the hover better than them"). DuelingBook shows a hovered card only once
+  // the pointer has rested 50 ms on it (its preview timer, started again by every move over the card). Spellspeed shows the same card
+  // at the same frame, from DuelingBook's own preview of it: what its preview settled on for a card is kept (its markup, read once),
+  // and a card not previewed yet is made ahead, in idle time, by DuelingBook's card maker (CardFront, filled from the card's data as
+  // its preview is, in the preview's own box). On hover that markup becomes a card of Spellspeed's own laid just after the preview,
+  // its pictures taken from the browser's memory at once (a fresh picture element with a picture already loaded is complete before
+  // the next paint; DuelingBook's own are lazy and come frames later). DuelingBook's preview then takes over and ours goes in the
+  // same task. A rarity is laid over it at once. Pointer moved off before DuelingBook showed it: the card goes and DuelingBook's
+  // preview is seen again. A card with no markup yet, or a picture not loaded yet, leaves the hover to DuelingBook.
+  const QUICK_CARDS = '#deck_constructor :is(.search_card,.deck_card,.side_card,.extra_card)';
+  let quick = null, quickFor = null, quickLeave = 0, quickWatch = null, quickWatched = null;
+  const quickId = (node, $) => { const data = node && $(node).data(); return data ? `${data.id}|${data.pic ?? ''}` : ''; };
+  // key -> { html, db: true when it is DuelingBook's own settled preview }
+  const prepared = new Map();
+  const keepPrepared = (key, html, db) => { if (prepared.size > 300) prepared.delete(prepared.keys().next().value); prepared.set(key, { html, db }); };
+  const markupOf = node => node.outerHTML.replace(/^<div([^>]*?) id="preview"/, '<div$1');
+  // Pictures kept loaded, ready to be shown at once: a picture element of our own that has loaded keeps its picture, while a new one,
+  // even for a picture the browser has, may come frames later (measured: none complete before the next paint on a busy page). Each
+  // picture a preview shows has its loaded elements here (as many as one card shows, the Level stars 12); our card borrows them
+  // and gives them back when it goes. About 300 elements for a full constructor.
+  const pool = new Map(); let pooled = 0;
+  const visibleIn = (node, img) => { for (let n = img; n && n !== node; n = n.parentElement) if (n.style.display === 'none') return false; return true; };
+  function poolFill(node) {
+    const need = new Map();
+    for (const img of node.getElementsByTagName('img')) { const src = img.getAttribute('src'); if (src && !/loading\.gif$/.test(src) && visibleIn(node, img)) need.set(src, (need.get(src) || 0) + 1); }
+    for (const [src, n] of need) {
+      const list = pool.get(src) || []; pool.set(src, list);
+      while (list.length + (list.out || 0) < n && pooled < 900) { const safe = window.DBLiteRules?.pageImage(src); if (!safe) break; const img = new Image(); img.decoding = 'async'; img.src = safe; img.__spPool = src; list.push(img); pooled++; }
+    }
+  }
+  function poolTake(node) {
+    const taken = [], swaps = [];
+    for (const img of [...node.getElementsByTagName('img')]) {
+      const src = img.getAttribute('src');
+      if (!src || /loading\.gif$/.test(src) || !visibleIn(node, img)) continue;
+      const list = pool.get(src), at = list ? list.findIndex(one => one.complete && one.naturalWidth) : -1;
+      if (at < 0) { for (const [, one] of taken) poolGive(one); return false; }
+      const one = list.splice(at, 1)[0]; list.out = (list.out || 0) + 1; taken.push([img, one]);
+    }
+    for (const [img, one] of taken) { for (const { name, value } of img.attributes) if (name !== 'src' && name !== 'loading') one.setAttribute(name, value); img.replaceWith(one); swaps.push(one); }
+    node.__spPooled = swaps; return true;
+  }
+  function poolGive(one) {
+    const list = pool.get(one.__spPool); if (!list) return;
+    one.remove(); for (const name of [...one.getAttributeNames()]) if (name !== 'src') one.removeAttribute(name);
+    list.out = Math.max(0, (list.out || 0) - 1); list.push(one);
+  }
+  function quickDrop() {
+    clearTimeout(quickLeave); quickFor = null;
+    if (quick) { if (quick.isConnected) quick.remove(); for (const one of quick.__spPooled || []) poolGive(one); quick.__spPooled = null; quick = null; }
+  }
+  // A Pendulum's picture as DuelingBook's preview lays it: fitted to the picture's shape only when the picture was loaded as the preview
+  // was filled (seldom: its pictures are lazy), else 707 px tall. Its last Pendulum tells which; markup made ahead follows it.
+  let pendulumFitted = false, settledTimer = 0;
+  // DuelingBook's preview takes a card's data and text at once, but its pictures later: content.js stages each picture written there
+  // until a copy has loaded (no blank), so for that time (a frame, or the whole loading time) the preview shows the new card's
+  // name with the previous card's art (player report, 2026-11-27: "the artwork flashes"). Its pictures are this card's once every
+  // one shown is one of ours (`want`, the sources our card shows) and loaded; without `want`, once its art is its own picture.
+  function previewPictured(preview, want, id) {
+    for (const img of preview.getElementsByTagName('img')) {
+      const src = img.getAttribute('src');
+      if (!src || !visibleIn(preview, img)) continue;
+      if (/loading\.gif$/.test(src) || want && !want.has(src) || !img.complete || !img.naturalWidth) return false;
+    }
+    if (want) return true;
+    // In low-res/, card-pics/ (High) or small/ (Low), by DuelingBook's card image setting.
+    const pic = /\/(?:low-res|card-pics|small)\/(\d+)\.jpg/.exec(preview.querySelector('img.pic')?.getAttribute('src') || '');
+    return !pic || id == null || pic[1] === String(id);
+  }
+  function readSettled() {
+    const $ = window.jQuery, preview = quickWatched, data = preview && $?.(preview).data();
+    if (!data?.name || data.id == null || preview.style.display === 'none') return;
+    // Its pictures still the previous card's: read when they come (each one written is a mutation, which asks again).
+    if (!previewPictured(preview, null, data.id)) return;
+    if (data.pendulum) { const height = preview.querySelector('.pic')?.style.height; if (height) pendulumFitted = height !== '707px'; }
+    keepPrepared(`${data.id}|${data.pic ?? ''}`, markupOf(preview), true); poolFill(preview);
+  }
+  // Our card goes once DuelingBook's preview shows the same card with its own pictures there; until then it stays over it (the two
+  // are the same card). A picture lands as a mutation; one that loads after landing is waited for frame by frame. At most 4.5 s
+  // (content.js gives a picture up after 4 s), then ours goes anyway. DuelingBook moved on to another card: ours goes.
+  let quickPoll = 0;
+  const QUICK_WAIT = 4500;
+  const quickPictured = () => !!quick && !!quickWatched && previewPictured(quickWatched, new Set((quick.__spPooled || []).map(one => one.__spPool)));
+  function quickHandOver() {
+    clearTimeout(settledTimer); settledTimer = setTimeout(readSettled, 400);
+    quickCheck();
+  }
+  function quickCheck() {
+    const $ = window.jQuery;
+    if (!quickFor || !$ || !quickWatched) return;
+    if (quickId(quickWatched, $) !== quickFor.key) { if (quickFor.met) quickDrop(); return; }
+    quickFor.met ||= performance.now();
+    if (quickPictured() || performance.now() - quickFor.met >= QUICK_WAIT) { quickDrop(); return; }
+    if (!quickPoll) quickPoll = requestAnimationFrame(() => { quickPoll = 0; quickCheck(); });
+  }
+  function watchQuick(preview) {
+    if (quickWatched === preview) return;
+    quickWatch?.disconnect(); quickWatched = preview;
+    quickWatch ||= new MutationObserver(quickHandOver);
+    quickWatch.observe(preview, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['src', 'style'] });
+  }
+  function quickShow(card, force = false) {
+    const $ = window.jQuery, root = document.getElementById('deck_constructor'), preview = root?.querySelector('#preview');
+    if (!$ || !preview || window.currentLabel !== 'deck_constructor') return false;
+    const data = $(card).data();
+    if (!data?.name || data.id == null) return false;
+    watchQuick(preview);
+    const key = `${data.id}|${data.pic ?? ''}`, there = quickId(preview, $) === key && preview.style.display !== 'none';
+    clearTimeout(quickLeave);
+    let source = preview;
+    // DuelingBook shows this card already: ours goes, unless its pictures are not there yet (then ours stays, or is made).
+    if (there && !force && (quickFor?.key === key && quick?.isConnected ? quickPictured() : previewPictured(preview, null, data.id))) quickDrop();
+    else if (force || quickFor?.key !== key || !quick?.isConnected) {
+      const made = prepared.get(key);
+      if (!made) { quickDrop(); queuePreviews(); return false; }
+      // Parsed with its pictures lazy (none is fetched by the parse); each one shown is a loaded element of the pool.
+      const box = document.createElement('template'); box.innerHTML = made.html;
+      const node = document.importNode(box.content.firstElementChild, true);
+      const old = quick; quickFor = null; quick = null;
+      if (!poolTake(node)) { if (old) { if (old.isConnected) old.remove(); for (const one of old.__spPooled || []) poolGive(one); } poolFill(node); return false; }
+      node.classList.add('sp-quick-preview'); node.setAttribute('aria-hidden', 'true');
+      // The preview's own place (main.css: #preview{left:3px;top:7px}) and scale, from the preview's style, not its layout.
+      const cs = getComputedStyle(preview);
+      node.style.cssText = `position:absolute;left:${cs.left};top:${cs.top};transform:${preview.style.transform || cs.transform};transform-origin:0 0;opacity:1;display:block;pointer-events:none`;
+      if (old?.isConnected) old.replaceWith(node); else preview.after(node);
+      if (old) for (const one of old.__spPooled || []) poolGive(one);
+      quick = node; quickFor = { key, name: data.name, data }; source = node;
+    } else source = quick;
+    // Its rarity, at once, laid over Spellspeed's card (DuelingBook's preview matches it once it takes over).
+    try {
+      const api = rarityApi(); let dbuddy = false; try { dbuddy = api?.S.rarityOwner?.() === 'dbuddy'; } catch { /* Ours. */ }
+      const listOpen = rarityRow?.querySelector('.dblite-rarity-pop')?.hidden === false;
+      if (api && !dbuddy && !listOpen && !previewStage?.classList.contains('sp-turning')) previewRarity(root, data.name, rarityOfName(api, data.name), false, source);
+    } catch { /* DuelingBook's own preview. */ }
+    // A new print replaces the previous Rise action.
+    try { riseTrack(key, data); } catch { /* No rise. */ }
+    // Shown over DuelingBook's preview of the same card, its pictures still coming: ours goes when they are there.
+    if (there && quickFor?.key === key) quickCheck();
+    return true;
+  }
+  // Made ahead, in idle time: each card on screen with no markup yet, by DuelingBook's card maker in the preview's box (not seen:
+  // it is out of sight for the few milliseconds it takes), its pictures fetched. A card already previewed by DuelingBook keeps that.
+  let maker = null, prepareAsked = false, previewQueue = [], previewFactory = null;
+  function queuePreviews() {
+    const $ = window.jQuery;
+    if (document.hidden || window.currentLabel !== 'deck_constructor' || typeof window.CardFront !== 'function' || !$) return;
+    if (previewFactory !== window.CardFront) { previewFactory = window.CardFront; maker = null; }
+    const todo = new Map();
+    for (const card of document.querySelectorAll(QUICK_CARDS)) {
+      const d = $(card).data();
+      if (!d?.name || d.id == null) continue;
+      const key = `${d.id}|${d.pic ?? ''}`;
+      if (!prepared.has(key)) todo.set(key, d);
+    }
+    previewQueue = [...todo]; prepareSoon();
+  }
+  function prepareSoon() {
+    if (prepareAsked || !previewQueue.length || document.hidden) return;
+    prepareAsked = true;
+    (window.requestIdleCallback || (fn => setTimeout(() => fn({ timeRemaining: () => 8 }), 50)))(deadline => { prepareAsked = false; try { prepareVisible(deadline); } catch { /* Made by the hovers. */ } }, { timeout: 1000 });
+  }
+  function prepareVisible(deadline) {
+    const $ = window.jQuery, preview = document.querySelector('#deck_constructor #preview');
+    if (document.hidden || window.DBETTERRebuilding || window.currentLabel !== 'deck_constructor' || typeof window.CardFront !== 'function' || !$ || !preview?.parentElement || !previewQueue.length) return;
+    maker ||= new window.CardFront();
+    const node = maker[0], cs = getComputedStyle(preview);
+    node.style.cssText = `position:absolute;left:${cs.left};top:${cs.top};transform:${preview.style.transform || cs.transform};transform-origin:0 0;visibility:hidden;pointer-events:none`;
+    preview.after(node);
+    try {
+      let first = true;
+      while (previewQueue.length && (deadline.timeRemaining() >= 6 || (first && deadline.didTimeout))) {
+        const [key, d] = previewQueue.shift(); first = false;
+        if (prepared.has(key)) continue;
+        maker.initializeFromData({ ...d });
+        if (d.pendulum && !pendulumFitted) { const pic = node.querySelector('.pic'); if (pic) pic.style.height = '707px'; }
+        const html = markupOf(node).replace(/ style="[^"]*visibility: hidden;[^"]*"/, '');
+        keepPrepared(key, html, false); poolFill(node);
+      }
+    } finally { node.remove(); }
+    prepareSoon();
+  }
+  document.addEventListener('pointerover', event => {
+    if (event.pointerType === 'touch' || event.buttons || window.currentLabel !== 'deck_constructor') return;
+    const card = event.target?.closest?.(QUICK_CARDS);
+    if (!card || card.contains(event.relatedTarget)) return;
+    panelOver = card;
+    if (!panelTakes(card, event)) return;
+    try { quickShow(card); } catch { quickDrop(); }
+  }, true);
+  document.addEventListener('pointerout', event => {
+    if (!quickFor || !event.target?.closest?.(QUICK_CARDS) || event.relatedTarget?.closest?.(QUICK_CARDS)) return;
+    clearTimeout(quickLeave);
+    // DuelingBook shows nothing for a card left before its timer ran: after it, the card drawn early goes.
+    quickLeave = setTimeout(() => {
+      const $ = window.jQuery, shown = quickFor && $ && quickWatched && quickId(quickWatched, $) === quickFor.key;
+      // DuelingBook shows it, its pictures still coming: ours goes with the hand-over (quickCheck), not before.
+      if (shown && quickFor.met && performance.now() - quickFor.met < QUICK_WAIT && !quickPictured()) { quickCheck(); return; }
+      quickDrop();
+      if (!shown) try { rarityControls(document.getElementById('deck_constructor'), true); } catch { /* The tick does it. */ }
+    }, 140);
+  }, true);
+  // Reaching the card panel (user, 2026-11-27): on its way from a card in the middle to the panel on the left, the pointer crosses
+  // other cards, and each took the panel over. Two things keep the card it rested on there. A pointer moving fast toward the panel
+  // lets a card it crosses take over only once it has stayed on it 150 ms (menus wait for the pointer's aim the same way); and a
+  // click on a Deck, Extra, Side or search card pins it (a pin mark on the panel; a click elsewhere or Esc lets it go). Only the
+  // previews wait: DuelingBook's right-click add/remove, its drag and the click itself stay its own.
+  // The wait is the pointer's own: it ends as soon as the pointer slows down on the card or stops on it (no move for 32 ms), and
+  // 150 ms at most; a hover that is not a fast move toward the panel shows the card at once, as before (user: fluid first).
+  // 24 ms without a move, confirmed in a frame callback (panelIdle): a moving mouse sends one move each frame, handed over before
+  // that frame's callbacks, so a slow frame (28 ms seen on a busy constructor) never reads as a stop.
+  const HOLD_MS = 150, HOLD_IDLE = 24, AIM_SPEED = 0.3, SLOW_SPEED = 0.12; // px/ms: 300 and 120 px a second
+  const PANEL_PARTS = '#deck_constructor :is(#preview,#preview_txt,.sp-quick-preview),.sp-rare-stage,.sp-rise,.dblite-pin-mark,.dblite-card-peek';
+  const trail = [];
+  // panelOver: the card under the pointer; panelHold: { card, timer } a crossed card waiting; panelPin: { key } the pinned card;
+  // panelPress: { card, x, y, t } a left press on a card (its own preview goes through: it is the card being clicked).
+  let panelOver = null, panelHold = null, panelPin = null, panelPress = null, panelPassing = null, pinMark = null;
+  const cardKey = node => { const $ = window.jQuery, d = node && $?.(node).data(); return d?.id != null ? `${d.id}|${d.pic ?? ''}` : ''; };
+  const shownKey = () => { const $ = window.jQuery, preview = document.querySelector('#deck_constructor #preview'); return $ && preview ? quickFor?.key && quick?.isConnected ? quickFor.key : quickId(preview, $) : ''; };
+  // The panel's box, read at most once a second (no layout read on each hover).
+  let panelBoxed = null;
+  function panelBox() {
+    const now = performance.now();
+    if (panelBoxed && now - panelBoxed.at < 1000) return panelBoxed.box;
+    const root = document.getElementById('deck_constructor'), boxes = ['#preview', '#preview_txt'].map(s => root?.querySelector(s)?.getBoundingClientRect()).filter(b => b?.width && b.height);
+    const box = boxes.length ? { left: Math.min(...boxes.map(b => b.left)), top: Math.min(...boxes.map(b => b.top)), right: Math.max(...boxes.map(b => b.right)), bottom: Math.max(...boxes.map(b => b.bottom)) } : null;
+    // Nothing previewed yet (the panel hidden): read again next time rather than keep "no panel" for a second.
+    panelBoxed = box ? { box, at: now } : null; return box;
+  }
+  // The pointer's speed over its last `ms` (px/ms), null with fewer than two samples there.
+  function speedOver(ms) {
+    const now = performance.now(), recent = trail.filter(p => now - p.t <= ms), a = recent[0], b = recent[recent.length - 1];
+    return recent.length < 2 || b.t - a.t < 4 ? null : Math.hypot(b.x - a.x, b.y - a.y) / (b.t - a.t);
+  }
+  // Fast toward the panel: the pointer's last 80 ms, carried on, meet the panel's box (24 px around it).
+  function aiming(x, y) {
+    const now = performance.now(); while (trail.length && now - trail[0].t > 80) trail.shift();
+    const first = trail[0], dt = first ? now - first.t : 0;
+    if (!first || dt < 8) return false;
+    const vx = (x - first.x) / dt, vy = (y - first.y) / dt, p = Math.hypot(vx, vy) >= AIM_SPEED ? panelBox() : null;
+    if (!p) return false;
+    const box = [[x, vx, p.left - 24, p.right + 24], [y, vy, p.top - 24, p.bottom + 24]];
+    if (box.every(([o, , lo, hi]) => o >= lo && o <= hi)) return false;
+    let near = 0, far = Infinity;
+    for (const [o, v, lo, hi] of box) {
+      if (Math.abs(v) < 1e-6) { if (o < lo || o > hi) return false; continue; }
+      const a = (lo - o) / v, b = (hi - o) / v; near = Math.max(near, Math.min(a, b)); far = Math.min(far, Math.max(a, b));
+      if (near > far) return false;
+    }
+    return true;
+  }
+  // Whether a card the pointer comes onto takes the panel now; a crossed one waits, a pinned panel keeps its card.
+  function panelTakes(card) {
+    const key = cardKey(card), last = trail[trail.length - 1];
+    if (panelPin) return key === panelPin.key;
+    if (panelHold?.card === card) return false;
+    panelDrop();
+    if (!key || key === shownKey() || !last || !aiming(last.x, last.y)) return true;
+    panelHold = { card, timer: setTimeout(() => panelRelease(card), HOLD_MS), idle: setTimeout(() => panelIdle(card), HOLD_IDLE) };
+    return false;
+  }
+  // Stopped on it: no move for HOLD_IDLE. Asked in the next frame: the browser hands a frame's pointer moves over before its frame
+  // callbacks, so a timer run late after a busy task never mistakes a move still waiting to be delivered for a stop.
+  function panelIdle(card) {
+    requestAnimationFrame(() => {
+      if (panelHold?.card !== card) return;
+      const last = trail[trail.length - 1], since = last ? performance.now() - last.t : Infinity;
+      if (since < HOLD_IDLE - 2) { clearTimeout(panelHold.idle); panelHold.idle = setTimeout(() => panelIdle(card), HOLD_IDLE - since); return; }
+      panelRelease(card);
+    });
+  }
+  function panelDrop() { if (!panelHold) return; clearTimeout(panelHold.timer); clearTimeout(panelHold.idle); panelHold = null; }
+  // Still on it after the wait: it takes over, as it would have (Spellspeed's quick card, then DuelingBook's own preview).
+  function panelRelease(card) {
+    if (panelHold?.card !== card) return;
+    panelDrop();
+    if (panelOver !== card || !card.isConnected || panelPin || window.currentLabel !== 'deck_constructor') return;
+    let ours = false; try { ours = quickShow(card); } catch { quickDrop(); }
+    // Spellspeed's quick card is painted first; DuelingBook's own preview (its text, 20-40 ms of work) follows after that frame.
+    // Still this card, on this screen, when it runs: a card the pointer went on meanwhile keeps the panel (audit, 2026-11-28).
+    if (ours) requestAnimationFrame(() => setTimeout(() => {
+      if (!panelPin && !panelHold && panelOver === card && card.isConnected && window.currentLabel === 'deck_constructor') panelShow(card);
+    }, 0)); else panelShow(card);
+  }
+  function panelShow(card) {
+    const $ = window.jQuery;
+    if (!$ || typeof window.previewFront !== 'function' || cardKey(card) === shownKey() && !quick?.isConnected) return;
+    panelPassing = card;
+    try { window.previewFront($(card)); } catch { /* DuelingBook's next hover shows it. */ } finally { panelPassing = null; }
+  }
+  function panelPinTo(card) {
+    const key = cardKey(card);
+    if (!key) return;
+    panelDrop();
+    panelPin = { key }; panelShow(card); markPin();
+  }
+  function panelUnpin() { if (!panelPin) return; panelPin = null; markPin(); }
+  // The pin mark, on the panel's card at its upper right corner; a click on it lets go too.
+  function markPin() {
+    const preview = document.querySelector('#deck_constructor #preview'), b = panelPin && window.currentLabel === 'deck_constructor' ? preview?.getBoundingClientRect() : null;
+    if (!b?.width) { if (pinMark?.isConnected) pinMark.remove(); return; }
+    if (!pinMark) {
+      pinMark = element('button', '📌', 'dblite-pin-mark'); pinMark.type = 'button';
+      pinMark.title = 'Pinned: this card stays here while you point at others. Click elsewhere or press Esc to let it go.'; pinMark.setAttribute('aria-label', 'Unpin the card');
+      pinMark.addEventListener('click', event => { event.preventDefault(); event.stopPropagation(); panelUnpin(); });
+    }
+    if (!pinMark.isConnected) document.body.append(pinMark);
+    const left = `${Math.round(b.right - 22)}px`, top = `${Math.round(b.top + 4)}px`;
+    if (pinMark.style.left !== left) pinMark.style.left = left;
+    if (pinMark.style.top !== top) pinMark.style.top = top;
+  }
+  // DuelingBook shows a hovered card through previewFront (after 50 ms on it, or at a press): a crossed card waiting, or another card
+  // than the pinned one, is not shown. Spellspeed's own calls (a card made for the preview, not one of the page's cards) go through.
+  function hookPanel() {
+    const original = window.previewFront;
+    if (typeof original !== 'function' || window.DBLiteRules?.hasHook?.(original, 'dblitePanelHold') || original.dblitePanelHold) return;
+    const wrapped = function (...args) {
+      const node = args[0]?.[0];
+      if (node !== panelPassing && (panelPin || panelHold) && window.currentLabel === 'deck_constructor' && node?.nodeType === 1 && node.isConnected && node.matches?.(QUICK_CARDS)) {
+        const pressed = panelPress?.card === node && performance.now() - panelPress.t < 800;
+        if (!pressed && (panelHold || cardKey(node) !== panelPin.key)) return undefined;
+      }
+      return original.apply(this, args);
+    };
+    Object.defineProperty(wrapped, 'dblitePanelHold', { value: true });
+    window.DBLiteRules?.markHook?.(wrapped, original); Reflect.set(window, 'previewFront', wrapped);
+  }
+  document.addEventListener('pointermove', event => {
+    if (event.pointerType === 'touch' || window.currentLabel !== 'deck_constructor') return;
+    trail.push({ x: event.clientX, y: event.clientY, t: performance.now() }); if (trail.length > 32) trail.shift();
+    // A crossed card waiting: the pointer slowing down on it, or stopping there, lets it take over at once.
+    const hold = panelHold;
+    if (!hold || panelOver !== hold.card) return;
+    const speed = speedOver(40);
+    if (speed !== null && speed < SLOW_SPEED) { panelRelease(hold.card); return; }
+    clearTimeout(hold.idle); hold.idle = setTimeout(() => panelIdle(hold.card), HOLD_IDLE);
+  }, { capture: true, passive: true });
+  document.addEventListener('pointerout', event => {
+    if (!panelOver || !event.target?.closest?.(QUICK_CARDS) || event.relatedTarget?.closest?.(QUICK_CARDS)) return;
+    // Off the cards: a crossed card waiting does not take over. It stays held 70 ms more: DuelingBook's own timer for it (50 ms
+    // after the pointer came on it) reads a mouse position a few ms old and could still show it (seen live in a gap between cards).
+    panelOver = null;
+    const hold = panelHold;
+    if (hold) { clearTimeout(hold.idle); clearTimeout(hold.timer); hold.timer = setTimeout(() => { if (panelHold === hold) panelDrop(); }, 70); }
+  }, true);
+  // A link of the panel (Access, an archetype…) runs its search: the pin lets go, so the results can be read by pointing at them.
+  document.addEventListener('click', event => { if (panelPin && event.target?.closest?.('#preview_txt .dblite-card-ref')) setTimeout(panelUnpin, 0); }, true);
+  document.addEventListener('pointerdown', event => {
+    if (window.currentLabel !== 'deck_constructor' || event.pointerType === 'touch') return;
+    const card = event.target?.closest?.(QUICK_CARDS);
+    if (card) { panelPress = event.button === 0 ? { card, x: event.clientX, y: event.clientY, t: performance.now() } : null; return; }
+    panelPress = null;
+    if (panelPin && !event.target?.closest?.(PANEL_PARTS)) panelUnpin();
+  }, true);
+  // A click (a press let go where it began, on the same card) pins it; a press dragged away, while another card is pinned, lets
+  // the pin go (DuelingBook shows the dragged card).
+  document.addEventListener('pointerup', event => {
+    const press = panelPress; panelPress = null;
+    if (!press || event.button !== 0 || event.pointerType === 'touch' || window.currentLabel !== 'deck_constructor') return;
+    const still = Math.hypot(event.clientX - press.x, event.clientY - press.y) <= 6 && event.target?.closest?.(QUICK_CARDS) === press.card;
+    if (still) panelPinTo(press.card); else if (panelPin && panelPin.key !== cardKey(press.card)) panelUnpin();
+  }, true);
+  document.addEventListener('keydown', event => { if (event.key === 'Escape' && panelPin && window.currentLabel === 'deck_constructor') panelUnpin(); }, true);
+  // hover: called for a new card in the preview, so the Deck's pips (unchanged by a hover) wait for the tick.
+  function rarityControls(root, hover = false) {
+    const api = root && window.currentLabel === 'deck_constructor' ? rarityApi() : null;
+    if (!api) {
+      previewStage?.remove(); previewStage = null; coverPreview(); previewKey = ''; unwatchPreview(); riseCancel();
+      if (rarityRow || rarityPips) { closeRarityList(); rarityRow?.remove(); rarityRow = null; rarityShown = ''; rarityBuilt = ''; rarityPips = ''; document.querySelectorAll('#deck_constructor .dblite-rarity-pip').forEach(n => n.remove()); root?.classList.remove('dblite-rarity-on'); }
+      return;
+    }
+    if (!rarityStyle) { rarityStyle = element('style'); rarityStyle.id = 'dblite-constructor-rarity'; rarityStyle.textContent = RARITY_CSS; }
+    if (!rarityStyle.isConnected) document.head.append(rarityStyle);
+    // The row, for the card in the preview: made once (its chips stay; what is pressed follows the card), its Custom rows when opened.
+    const text = root.querySelector('#preview_txt'), name = root.querySelector('#preview .name_txt')?.textContent.trim() || '';
+    // DBuddy's foils on: the finishes are DBuddy's rarities, set there; ours are not offered and no pip is drawn.
+    let dbuddy = false; try { dbuddy = api.S.rarityOwner?.() === 'dbuddy'; } catch { /* Ours. */ }
+    const R = window.DBLiteRarity, mixes = !!R?.PARTS && typeof R.compose === 'function';
+    const now = name && !dbuddy ? rarityOfName(api, name) : null, shown = JSON.stringify([name, now, rarityVersion, dbuddy, riseWanted]);
+    const build = JSON.stringify([dbuddy, mixes, api.list.map(r => r.id + r.label + (r.colour || ''))]);
+    if (text && name && (shown !== rarityShown || build !== rarityBuilt || rarityRow?.parentElement !== text)) {
+      const sameCard = rarityShown && JSON.parse(rarityShown)[0] === name;
+      rarityShown = shown;
+      if (rarityRow && build !== rarityBuilt) { closeRarityList(); rarityRow.remove(); rarityRow = null; }
+      if (!rarityRow) {
+        rarityBuilt = build;
+        rarityRow = element('div', '', 'dblite-rarity-row'); rarityRow.setAttribute('role', 'group'); rarityRow.setAttribute('aria-label', 'Finish');
+        const chips = [element('b', 'Finish')];
+        if (dbuddy) {
+          const off = element('button', 'set in DBuddy', 'dblite-finish-chip'); off.type = 'button'; off.setAttribute('aria-disabled', 'true');
+          off.title = "DBuddy's foils are on: card finishes are its rarities, set in DBuddy"; chips.push(off);
+        } else {
+          for (const r of api.list) {
+            const chip = element('button', r.label, 'dblite-finish-chip dblite-finish-preset'); chip.type = 'button'; chip.dataset.rarity = r.id; tint(chip, r);
+            const tryOn = () => { riseHalt(); previewTry = r.id; rarityControls(root, true); }, tryOff = () => { if (previewTry === r.id) { previewTry = null; rarityControls(root, true); } };
+            chip.addEventListener('mouseenter', tryOn); chip.addEventListener('focus', tryOn); chip.addEventListener('mouseleave', tryOff); chip.addEventListener('blur', tryOff);
+            chip.addEventListener('click', event => {
+              event.stopPropagation(); previewTry = null;
+              const card = root.querySelector('#preview .name_txt')?.textContent.trim() || '', api2 = rarityApi();
+              if (!card || !api2) return;
+              try { api2.S.setRarity(card, rarityOfName(api2, card) === r.id ? null : r.id); } catch { /* Not stored. */ }
+              rarityVersion++; rarityControls(root);
+            });
+            chips.push(chip);
+          }
+          if (mixes) {
+            const more = element('button', 'Custom ▸', 'dblite-finish-chip dblite-finish-custom'); more.type = 'button'; more.setAttribute('aria-expanded', 'false'); more.setAttribute('aria-haspopup', 'true');
+            more.addEventListener('click', event => {
+              event.stopPropagation();
+              const card = root.querySelector('#preview .name_txt')?.textContent.trim() || '', api2 = rarityApi(), pop = rarityRow.querySelector('.dblite-rarity-pop');
+              if (!pop.hidden || !card || !api2) closeRarityList(); else openRarityList(api2, card, root);
+            });
+            chips.push(more);
+          }
+        }
+        // Rise is a switch, not a finish (user, 2026-11-27: could not find how to turn it off): a small on/off track before its name.
+        const rise = element('button', '', 'dblite-finish-chip dblite-finish-rise'); rise.type = 'button';
+        const track = element('span', '', 'dblite-rise-switch'); track.setAttribute('aria-hidden', 'true'); rise.append(track, 'Rise');
+        rise.addEventListener('click', event => { event.stopPropagation(); riseToggle(root); });
+        const pop = element('div', '', 'dblite-rarity-pop'); pop.setAttribute('role', 'group'); pop.setAttribute('aria-label', 'Custom finish'); pop.hidden = true;
+        rarityRow.append(...chips, rise, pop);
+        for (const type of ['mousedown', 'pointerdown', 'contextmenu', 'dblclick']) rarityRow.addEventListener(type, event => event.stopPropagation());
+        rarityRow.addEventListener('keydown', rarityKeys);
+      }
+      if (!sameCard || dbuddy) closeRarityList();
+      const rise = rarityRow.querySelector('.dblite-finish-rise');
+      rise.setAttribute('aria-pressed', String(riseWanted));
+      rise.title = riseWanted ? 'Click or tap the artwork to raise its cut-out. Drag to turn the card.' : 'Enable click-to-rise for artwork with a cut-out';
+      if (!dbuddy) markFinish(api, name);
+      if (rarityRow.parentElement !== text) text.append(rarityRow);
+      // DuelingBook scales its whole stage: the row is the same size on screen whatever that scale (read when the row is drawn),
+      // and the text starts below it, however many lines its chips take.
+      const box = text.getBoundingClientRect(), k = box.height && text.offsetHeight ? Math.round(text.offsetHeight / box.height * 1000) / 1000 : 1;
+      if (root.style.getPropertyValue('--dblite-ui-k') !== String(k)) root.style.setProperty('--dblite-ui-k', String(k));
+      const pad = `${Math.round(rarityRow.offsetHeight + 8 * k)}px`;
+      if (rarityRow.offsetHeight && root.style.getPropertyValue('--dblite-finish-pad') !== pad) root.style.setProperty('--dblite-finish-pad', pad);
+    }
+    const on = !!(text && name && rarityRow?.parentElement === text);
+    if (!on && rarityRow) { closeRarityList(); rarityRow.remove(); rarityShown = ''; }
+    try { if (dbuddy) unwatchPreview(); else watchPreview(root); if (!(quickFor && quick?.isConnected)) previewRarity(root, on && !dbuddy ? name : '', now); } catch { /* The preview is an extra: the row works without it. */ }
+    try { const $ = window.jQuery, preview = root.querySelector('#preview'); if (!(quickFor && quick?.isConnected) && $ && preview && preview.style.display !== 'none') riseTrack(quickId(preview, $)); } catch { /* No rise. */ }
+    root.classList.toggle('dblite-rarity-on', on);
+    if (hover) return;
+    const pipSettings = JSON.stringify([rarityVersion, build, dbuddy]);
+    if (!builderPipsDirty && pipSettings === builderPipSettings) return;
+    builderPipsDirty = false; builderPipSettings = pipSettings;
+    // The pips: drawn again when a card, a finish or the presets change (DuelingBook rebuilds its card elements on each change).
+    const cards = [...document.querySelectorAll(RARITY_CARDS)], names = cards.map(card => card.querySelector('.name_txt')?.textContent.trim() || '');
+    const pips = JSON.stringify([names, rarityVersion, build, dbuddy, cards.length && cards.filter(card => card.querySelector(':scope>.dblite-rarity-pip')).length]);
+    if (pips === rarityPips) return;
+    if (dbuddy) { for (const pip of document.querySelectorAll('#deck_constructor .dblite-rarity-pip')) pip.remove(); rarityPips = JSON.stringify([names, rarityVersion, build, dbuddy, 0]); return; }
+    let count = 0;
+    cards.forEach((card, i) => {
+      const id = names[i] ? rarityOfName(api, names[i]) : null, r = id && !plainFinish(id, api) ? finishInfo(api, id) : null, had = card.querySelector(':scope>.dblite-rarity-pip');
+      if (!r) { had?.remove(); return; }
+      const pip = had || element('span', '', 'dblite-rarity-pip'); pip.title = r.label; pip.dataset.rarity = r.id; count++;
+      const colour = safeColour(r.colour); if (colour) pip.style.setProperty('--dblite-rarity-colour', colour); else pip.style.removeProperty('--dblite-rarity-colour');
+      if (!had) card.append(pip);
+    });
+    // A pip is 10 px on screen whatever the cards' scale (read once per redraw of the pips).
+    if (count) { const card = cards.find(c => c.querySelector(':scope>.dblite-rarity-pip')), w = card?.getBoundingClientRect().width || 0, k = w && card.offsetWidth ? card.offsetWidth / w : 1; root.style.setProperty('--dblite-pip-k', String(Math.round(k * 1000) / 1000)); }
+    rarityPips = JSON.stringify([names, rarityVersion, build, dbuddy, count]);
+  }
+  // The pictures of each deck shown here (its Main and Extra Deck), kept in this browser by the deck's name: the duel view loads them
+  // when a duel or Solo with that deck starts, so a card drawn shows its face at once (M'boss review of trial 2: a first draw showed its
+  // sleeve 70-170 ms while its picture came). Pictures' addresses only, 12 decks at most; nothing is sent anywhere.
+  const DECK_PICTURES_KEY = 'spellspeed-deck-pictures';
+  let deckPicturesSeen = '';
+  function noteDeckPictures() {
+    const name = window.currentLabel === 'deck_constructor' && typeof window.deck?.data === 'string' ? window.deck.data : '';
+    if (!name) return;
+    const pics = [];
+    for (const list of [window.deck_filled_arr, window.extra_filled_arr]) for (const front of Array.isArray(list) ? list : []) {
+      const shown = front?.[0]?.querySelector?.('img.pic')?.getAttribute('src') || '', id = Number(front?.data?.('id'));
+      const usable = /^https:\/\/images\.duelingbook\.com\/[\w/.-]+$/.test(shown) && !/blank\.|loading\./.test(shown);
+      const pic = usable ? shown : (id > 0 ? `https://images.duelingbook.com/low-res/${id}.jpg` : '');
+      if (pic && !pics.includes(pic)) pics.push(pic);
+    }
+    const seen = name + '\n' + pics.join('\n');
+    if (!pics.length || seen === deckPicturesSeen) return;
+    deckPicturesSeen = seen;
+    try {
+      const all = JSON.parse(localStorage.getItem(DECK_PICTURES_KEY) || '{}'), next = { [name]: pics };
+      for (const [key, value] of Object.entries(all && typeof all === 'object' ? all : {})) if (key !== name && Object.keys(next).length < 12) next[key] = value;
+      localStorage.setItem(DECK_PICTURES_KEY, JSON.stringify(next));
+    } catch { /* Only a head start: the duel view loads the pictures as they come without it. */ }
+  }
+  let builderRoot = null, builderFrame = null, builderCheckedAt = -Infinity, builderDeck = null;
+  const deckPanelUpdates = new Set();
+  let builderStorageCheck = false;
+  function watchDeckPanel(refresh) {
+    deckPanelUpdates.add(refresh);
+    const fallback = setInterval(() => { if (!document.hidden && !window.DBETTERRebuilding) queueBuilderRefresh(true); }, 2000);
+    return () => { deckPanelUpdates.delete(refresh); clearInterval(fallback); };
+  }
+  let builderPipsDirty = true, builderPipSettings = '', builderPreviewsDirty = true, builderPicturesDirty = true;
+  const builderVisible = () => window.document && !document.hidden && !window.DBETTERRebuilding && window.currentLabel === 'deck_constructor';
+  const builderCards = '.search_card,.deck_card,.side_card,.extra_card';
+  const builderDeckCards = '.deck_card,.side_card,.extra_card';
+  function builderDeckChanged() {
+    if (!builderVisible()) return;
+    builderPreviewsDirty = builderPicturesDirty = builderPipsDirty = true;
+    queueBuilderRefresh();
+  }
+  function builderMutations(records) {
+    let previews = false, deck = false;
+    for (const record of records) {
+      const target = record.target.nodeType === 1 ? record.target : record.target.parentElement;
+      if (target?.closest('.name_txt') || record.attributeName === 'src' && target?.matches('img.pic')) {
+        previews ||= !!target.closest(builderCards); deck ||= !!target.closest(builderDeckCards);
+      }
+      if (record.type === 'childList') for (const node of [...record.addedNodes, ...record.removedNodes]) {
+        if (node.nodeType !== 1) continue;
+        if (node.matches(builderCards) || node.querySelector(builderCards)) previews = true;
+        if (node.matches(builderDeckCards) || node.querySelector(builderDeckCards)) deck = true;
+        if (node.matches('.name_txt') || node.querySelector('.name_txt')) {
+          previews ||= !!target?.closest(builderCards); deck ||= !!target?.closest(builderDeckCards);
+        }
+      }
+    }
+    if (deck) builderPipsDirty = builderPicturesDirty = true;
+    if (previews) builderPreviewsDirty = true;
+    return previews || deck;
+  }
+  function refreshBuilderCards(root, fullRarity = false) {
+    if (builderPicturesDirty) { builderPicturesDirty = false; try { noteDeckPictures(); } catch { /* Optional prefetch. */ } }
+    if (fullRarity || builderPipsDirty) try { rarityControls(root); } catch { /* The finishes are optional. */ }
+    if (builderPreviewsDirty || typeof window.CardFront === 'function' && previewFactory !== window.CardFront) {
+      builderPreviewsDirty = false; queuePreviews();
+    }
+  }
+  function queueBuilderRefresh(checkStorage = false) {
+    builderStorageCheck ||= checkStorage;
+    if (builderFrame !== null || document.hidden || window.DBETTERRebuilding || !builderRoot && !deckPanelUpdates.size) return;
+    builderFrame = requestAnimationFrame(() => {
+      builderFrame = null;
+      if (builderVisible() && builderRoot?.isConnected && (builderPipsDirty || builderPreviewsDirty || builderPicturesDirty)) refreshBuilderCards(builderRoot);
+      if (document.hidden || window.DBETTERRebuilding) return;
+      const checkStorage = builderStorageCheck; builderStorageCheck = false;
+      for (const refresh of deckPanelUpdates) refresh(checkStorage);
+    });
+  }
+  const builderObserver = new MutationObserver(records => { if (builderVisible() && builderMutations(records)) queueBuilderRefresh(); });
+  function watchBuilder(root) {
+    if (builderRoot === root) return;
+    builderObserver.disconnect(); builderRoot = root; builderDeck = null; builderCheckedAt = -Infinity;
+    builderPipsDirty = builderPreviewsDirty = builderPicturesDirty = true; previewQueue = [];
+    if (root) builderObserver.observe(root, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['src'] });
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (!builderVisible()) { watchBuilder(null); return; }
+    watchBuilder(document.getElementById('deck_constructor')); queueBuilderRefresh(true);
+  });
+  window.addEventListener('dblite-rarity', () => { if (builderVisible()) { builderPipsDirty = true; queueBuilderRefresh(); } });
   function tick() {
     if (window.DBETTERRebuilding) return;
+    if (document.getElementById('deck_constructor')) warmDescribe();
+    try { dealWatch(); if (dealNode && window.currentLabel !== 'deck_constructor') dealEnd(); } catch { /* DuelingBook's own wait. */ }
     navigation();
     advancePractice();
     hookDeckHistory();
+    hookNeuronExport();
     duelSideControls();
     document.documentElement.classList.toggle('dblite-in-constructor', window.currentLabel === 'deck_constructor');
     // Here the chat buttons' own tooltips would cover the deck controls (night.css): a title by the cursor instead.
@@ -7177,29 +9999,47 @@
       if (button && button.getAttribute('title') !== want) want ? button.setAttribute('title', want) : button.removeAttribute('title');
     }
     // The kept Access, Starters and Ideas ranks do not follow a card changed in place: they go with the constructor.
-    if (window.currentLabel !== 'deck_constructor') { closeSoloSettings(); closeOverviewSettings(); closeDeckMenu(); if (wasConstructor && active) restoreCards(); if (wasConstructor) fetchRankCache.clear(); wasConstructor = false; return; }
+    if (window.currentLabel !== 'deck_constructor') { watchBuilder(null); if (panelPin || pinMark?.isConnected) panelUnpin(); panelDrop(); panelOver = null; riseCancel(); closeSoloSettings(); closeOverviewSettings(); closeDeckMenu(); if (wasConstructor && active) restoreCards(); if (wasConstructor) { fetchRankCache.clear(); stopDeckWorker(); } wasConstructor = false; return; }
+    if (document.hidden) return;
+    // The catalog's name order, made while the page is idle, before the first search needs it.
+    if (!nameRankAsked && Array.isArray(window.Cards) && window.Cards.length) { nameRankAsked = true; (window.requestIdleCallback || (fn => setTimeout(fn, 200)))(() => { try { nameRanks(); } catch { /* Made by the first search. */ } }, { timeout: 5000 }); }
     soloControls();
     applyOverview(); if (!ui && overviewExtra()) applyDeckScale(currentWidth());
     compactControls(document.getElementById('deck_constructor'));
     deckUndoControls(document.getElementById('deck_constructor'));
+    const constructorRoot = document.getElementById('deck_constructor');
+    deckNameWarning(constructorRoot);
+    watchBuilder(constructorRoot);
+    builderMutations(builderObserver.takeRecords());
+    if (builderDeck !== window.deck) { builderDeck = window.deck; builderPicturesDirty = true; }
+    // Native slot data can change without a DOM mutation.
+    const now = performance.now();
+    if (now - builderCheckedAt >= 3000) {
+      builderCheckedAt = now; builderPipsDirty = builderPreviewsDirty = builderPicturesDirty = true;
+    }
+    refreshBuilderCards(constructorRoot, true);
+    try { hookPanel(); if (panelPin) markPin(); } catch { /* The panel follows the pointer as DuelingBook's does. */ }
+    for (const [cls, on] of [['dblite-has-name-warning', !!nameWarning.box && !nameWarning.box.hidden && nameWarning.box.parentElement === constructorRoot], ['dblite-has-guide', !!constructorRoot?.querySelector('.dbetter-guide-button')]]) if (constructorRoot && constructorRoot.classList.contains(cls) !== on) constructorRoot.classList.toggle(cls, on);
     if (soloButton && !practicePlan) soloButton.disabled = false;
     if (!ui && window.cards_fingerprint && window.Cards?.length && !window.awaiting_cards) build();
     if (!ui || !active) return;
-    if (!wasConstructor) { wasConstructor = true; run(); }
+    const deckChanged = prepareStarterDeck();
+    if (!wasConstructor || deckChanged && reverseOf(controls.fetches?.value)?.mode === 'starters') { wasConstructor = true; run(); }
     const genesys = !!window.ShowingPoints;
     controls.pointsRow.hidden = !genesys;
+    if (applyAnnounced() && query) run();
     if (lastGenesys !== undefined && lastGenesys !== genesys && query) run();
     lastGenesys = genesys;
   }
   const helperCache = {};
-  window.DBETTERConstructor = Object.freeze({ tick, autoColumns, resize: () => { if (active && wasConstructor) render(); }, aliases,
+  window.DBETTERConstructor = Object.freeze({ tick, autoColumns, quickTry: card => quickShow(card, true), quickState: card => { const d = card && window.jQuery?.(card).data(), made = d && prepared.get(`${d.id}|${d.pic ?? ''}`); return { prepared: prepared.size, pooled, shown: !!quick?.isConnected, fitted: pendulumFitted, has: !!made, db: !!made?.db }; }, resize: () => { if (active && wasConstructor) render(); }, aliases,
     // A card's names for a name search, normalized: its own and the names it is always treated as ("Power Patron" for Theorealized Medius).
     names: card => card?.name ? indexedText(card).name : [], textMatch, inRange, matches, effectCategories: card => [...categoriesOf(card)], statMatch, searchWidth: currentWidth,
     searchFor, searchFetchers, catalogCard, archetypesOf, fetches, fetchRank: relatedRank, fetchClauses, fitsPhrase, phraseRequest, materialRecipe,
     searchSupport, searchNeed, searchLabWay, openingOdds, handChances, oddsClasses, suggestOddsRoles, showOdds, undoDeck, historyEncode, historyDecode, historyStore, recordDeckVersion, deckHistoryDiff, historyChangeText, historyWhen, loadDeckVersion, showHistory, hookDeckHistory, ratedRecords, ratedText, sidingCheck, sidingLists, sidingState, sidingPatterns, showSiding, applySiding, sidingStability, sidingOddsMarks, sidingStates, sidingPrintHtml, sidingDeckSnapshot, openSidingExport, sidingPdf, downloadSidingPdf,
     // Describe search: the query read, a card's rank against it, and why a result of the current search matched ([{ label, text }]).
     describeRead: raw => describeRead(String(raw ?? '')), describeRank: (card, raw) => describeRank(card, describeRead(String(raw ?? ''))),
-    describeWhy: card => query?.described?.active && card ? environmentCache?.describeWhy?.get(card) || null : null,
+    describeWhy: card => query?.described?.active && card ? environmentCache?.describeHits?.get(card)?.why || null : null,
     summonLabEnabled: SUMMON_LAB_ENABLED, synergyEnabled: SYNERGY_ENABLED,
     labNeeds: (card, ids, mode = 'includes') => !ids && !SUMMON_LAB_ENABLED ? null : labNeeds(card, ids ? labOf(`${mode}:${ids.map(labItemValue).join(',')}`) : labOf(controls.lab?.value)),
     labDetail: (card, ids, mode = 'includes') => !ids && !SUMMON_LAB_ENABLED ? null : labDetail(card, ids ? labOf(`${mode}:${ids.map(labItemValue).join(',')}`) : labOf(controls.lab?.value)),

@@ -19,9 +19,8 @@
     lab: 'Pick materials, or Any monster of a kind, and Find lists every Fusion, Synchro, Xyz and Link Monster they can make.',
     labMain: 'In Summon Lab, choose From my Main Deck, then Find: the Extra Deck monsters your Main Deck can make.',
     odds: '🎲 shows how often this deck opens with a starter. Mark the starters (S) and the rest, or let Suggest roles do it.',
-    lines: 'In Solo, the Line view in the Actions panel goes back to any step, plays the line again, saves it for this deck and shares it as a code.',
+    lines: 'In Solo, the Line view in the Actions panel (Classic look: Line, under the card text) goes back to any step, plays the line again, saves it for this deck and shares it as a code.',
     siding: '⇄ keeps your siding plan for each matchup, going first and second, with a PDF to print. It needs a Side Deck.',
-    sidePlan: "Between games of a match, ⇄ Side plan on DuelingBook's siding screen plays a saved siding pattern for you. Done Siding stays yours.",
     history: '🕘 keeps every saved version of this deck, shows what changed, and loads an older one.',
     chat: "💬 sets this deck's own quick chat lines. They come first in the 💬 Chat wheel in duels."
   };
@@ -35,7 +34,7 @@
     const box = node.getBoundingClientRect();
     return box.width > 4 && box.height > 4 && box.bottom > 0 && box.right > 0 && box.top < innerHeight && box.left < innerWidth;
   };
-  const first = selector => [...document.querySelectorAll(selector)].find(visible) || null;
+  const first = (...selectors) => { for (const selector of selectors) { const node = [...document.querySelectorAll(selector)].find(visible); if (node) return node; } return null; };
   const ready = () => visible(query('#deck_constructor')) && !!query('#deck_constructor .dblite-builder-search');
   const buttonWanted = () => config.guideButton !== false && done.size < ids.length;
   const playing = () => !!window.duel_active && !!window.duelist && !window.replay && /^duel_start/.test(window.currentLabel || '') && visible(query('#duel'));
@@ -71,12 +70,13 @@
     dock.querySelector('progress').value = done.size;
     dock.querySelector('.dbetter-guide-progress').textContent = done.size === ids.length
       ? `All ${ids.length} tried · the Guide button now hides itself; open the Guide from the Spellspeed menu`
-      : `${done.size} of ${ids.length} tried · each one ticks itself when you use it`;
+      : `${done.size} of ${ids.length} tried · each one ticks itself when you use it, or mark it done`;
     dock.querySelectorAll('[data-item]').forEach(row => {
       const used = done.has(row.dataset.item); row.classList.toggle('is-done', used);
       // The check is drawn in CSS (bold, theme text-on-accent), like DuelingBook's checked boxes in night.css.
       row.querySelector('.dbetter-guide-tick').textContent = '';
       row.querySelector('.dbetter-guide-tick').setAttribute('aria-label', used ? 'Tried' : 'Not tried');
+      const mark = row.querySelector('.dbetter-guide-mark'); if (mark) mark.hidden = used;
     });
   }
   function close() { if (window.DBETTERRebuilding) return; dock?.remove(); dock = null; }
@@ -102,7 +102,8 @@
         toggle.setAttribute('aria-expanded', String(expanded === item.id));
         toggle.append(element('span', 'dbetter-guide-tick'), element('span', 'dbetter-guide-item-title', item.title));
         const detail = element('div', 'dbetter-guide-detail'); detail.hidden = expanded !== item.id;
-        detail.append(element('p', '', copy[item.id]), button('Show me', () => showItem(item.id), 'dbetter-guide-primary'));
+        // Mark as done (user, 2026-11-18): players who know a tool, or can't use it now, tick it themselves.
+        detail.append(element('p', '', copy[item.id]), button('Show me', () => showItem(item.id), 'dbetter-guide-primary'), button('✓ Mark as done', () => tick(item.id), 'dbetter-guide-mark'));
         if (rules.guideVideos.items[item.id]) detail.append(video('▶ Clip', rules.guideVideos.items[item.id]));
         row.append(toggle, detail); list.append(row);
       }
@@ -112,7 +113,7 @@
     document.body.append(dock); progress();
   }
   const menuLabels = { odds: 'Opening odds', siding: 'Siding patterns', history: 'Deck history', chat: 'Quick chat' };
-  const control = id => first('.dblite-' + ({ chat: 'deck-chat' }[id] || id) + '-button') ||
+  const control = id => first(`.sa-tool[data-for=dblite-${{ chat: 'deck-chat' }[id] || id}-button]`, '.dblite-' + ({ chat: 'deck-chat' }[id] || id) + '-button') ||
     [...document.querySelectorAll('section.dblite-deck-menu button')].find(node => visible(node) && node.textContent.includes(menuLabels[id])) || null;
   function stepsFor(id) {
     const title = items.find(item => item.id === id).title;
@@ -124,13 +125,16 @@
     const clickControl = (id, text) => step(() => control(id), text, () => control(id)?.click(), () => !!panel(id));
     const moreOptions = () => step(() => first('details.dblite-builder-more summary'), 'Open More options.', () => { const node = query('details.dblite-builder-more'); if (node) node.open = true; }, () => !!query('details.dblite-builder-more')?.open);
     const openLab = () => step(() => first('button.dblite-lab-open'), 'Open the Summon Lab.', () => first('button.dblite-lab-open')?.click(), () => !!panel('lab'));
-    const labSteps = () => panel('lab') ? [] : [...(query('details.dblite-builder-more') && !query('details.dblite-builder-more').open ? [moreOptions()] : []), openLab()];
+    const labSteps = () => panel('lab') ? [] : first('.sa-labbtn') ? [step(() => first('.sa-labbtn'), 'Open the Summon Lab.', () => first('.sa-labbtn')?.click(), () => !!panel('lab'))] : [...(query('details.dblite-builder-more') && !query('details.dblite-builder-more').open ? [moreOptions()] : []), openLab()];
     const preview = () => step(() => first('#deck_constructor .deck_cards'), 'Point at any card in your deck to read it.', null, () => !!first('#preview_txt .dblite-card-ref'));
     if (['links', 'access', 'starters', 'ideas'].includes(id) && !config.previewLinks) return [step(null, 'Card text links are off. Turn on Clickable names in card preview in the settings (Deck builder), then try again.')];
     let steps;
     switch (id) {
-      case 'search': steps = [step(() => first('.dblite-search-text input, .dblite-builder-search input[type="search"]'), 'Type part of a card name, then press Enter or Search.', null, tried)]; break;
-      case 'describe': steps = [
+      case 'search': steps = [step(() => first('.sa-q', '.dblite-search-text input', '.dblite-builder-search input[type="search"]'), 'Type part of a card name, then press Enter or Search.', null, tried)]; break;
+      case 'describe': steps = first('.sa-scope') ? [step(() => first('.sa-scope'), 'Choose Describe here, then describe cards in plain words.', () => {
+        const scope = first('.sa-scope'), input = query('.dblite-describe input'); scope.value = 'describe'; scope.dispatchEvent(new Event('change', { bubbles: true }));
+        input.value = 'spellcaster that searches'; input.dispatchEvent(new Event('input', { bubbles: true }));
+      }, chips)] : [
         moreOptions(),
         step(() => first('.dblite-describe input'), 'Describe cards in plain words, then press Enter.', () => {
           const input = query('.dblite-describe input'); if (!input) return;
@@ -144,7 +148,7 @@
       case 'access': case 'starters': case 'ideas': {
         const target = () => first(`#preview_txt .dblite-fetch-ref[data-mode="${id}"]`);
         steps = [...(!target() ? [preview()] : []), step(target, `Click ${id[0].toUpperCase() + id.slice(1)} under the card text.`, () => target()?.click(), () => labelShows(id))];
-        if (id === 'access') steps.push(step(() => first('button.dblite-access-gear'), '⚙ sets what counts: add, Summon, Set, send, banish.'));
+        if (id === 'access') steps.push(step(() => first('button.dblite-access-gear', '.sa-more'), '⚙ sets what counts: add, Summon, Set, send, banish.'));
         break;
       }
       case 'lab': steps = [...labSteps(), step(() => first('.dblite-lab-slots'), 'Drag cards into the slots, or use ＋ Material to choose Any. Then Find.')]; break;
@@ -155,25 +159,27 @@
       case 'siding': steps = [clickControl(id, 'Open Siding patterns.'), step(() => first('.dblite-siding-list'), 'Add a matchup, choose what goes in and out for game 2 and 3, then Export PDF.')]; break;
       case 'history': steps = [clickControl(id, 'Open Deck history.'), step(() => panel(id), 'Each save adds a version. Compare two versions, or load an older one.')]; break;
       case 'chat': steps = [clickControl(id, 'Open quick chat for this deck.'), step(() => panel(id), 'Up to eight lines for this deck, shown first in the duel’s 💬 Chat wheel.')]; break;
-      case 'lines': steps = [step(() => first('div.dblite-solo-launch > button'), 'Start Solo with this deck. After your first play, press Line in the Actions panel.')]; break;
-      case 'sidePlan': steps = [step(() => control('siding'), 'In a best-of-3 match, DuelingBook’s siding screen gets ⇄ Side plan above Swap Cards. Save your patterns here with ⇄ first.')]; break;
+      case 'lines': steps = [step(() => first('.sa-tool[data-for=button]', 'div.dblite-solo-launch > button'), 'Start Solo with this deck. After your first play, press Line in the Actions panel.')]; break;
     }
-    const menuId = id === 'sidePlan' ? 'siding' : id;
-    if (menuLabels[menuId] && !control(menuId) && first('.dblite-deck-more') && !panel(menuId)) steps.unshift(step(() => first('.dblite-deck-more'), 'Open ⋯ Deck.', () => first('.dblite-deck-more')?.click(), () => !!first('section.dblite-deck-menu')));
+    if (menuLabels[id] && !control(id) && first('.dblite-deck-more') && !panel(id)) steps.unshift(step(() => first('.dblite-deck-more'), 'Open ⋯ Deck.', () => first('.dblite-deck-more')?.click(), () => !!first('section.dblite-deck-menu')));
     if (needDeck) steps.unshift({ ...step(null, 'Pick or import a deck first: the deck list under the buttons, or Import Deck.', null, hasDeck), wait: 'Waiting for a deck…' });
     return steps;
   }
   function removeCoach() { coach?.root.remove(); coach?.ring.remove(); coach = null; }
   function end() { if (window.DBETTERRebuilding) return; pending = null; removeCoach(); whole?.strip.remove(); whole = null; open(); }
   function place() {
-    if (window.DBETTERRebuilding || !coach) return;
+    if (document.hidden || window.DBETTERRebuilding || !coach) return;
     const { root, ring, arrow, step } = coach, target = step.target?.();
     const margin = 8, gap = 12, width = root.offsetWidth, height = root.offsetHeight;
-    if (!visible(target)) {
+    const box = visible(target) ? target.getBoundingClientRect() : null;
+    const geometry = `${innerWidth}|${innerHeight}|${width}|${height}|${box ? [box.left, box.top, box.width, box.height] : ''}`;
+    if (geometry === coach.geometry) return;
+    coach.geometry = geometry;
+    if (!box) {
       ring.hidden = true; arrow.hidden = true;
       root.style.left = Math.max(margin, (innerWidth - width) / 2) + 'px'; root.style.top = Math.max(margin, (innerHeight - height) / 2) + 'px'; return;
     }
-    const box = target.getBoundingClientRect(); ring.hidden = false;
+    ring.hidden = false;
     Object.assign(ring.style, { left: box.left - 4 + 'px', top: box.top - 4 + 'px', width: box.width + 8 + 'px', height: box.height + 8 + 'px' });
     const side = box.top - gap - height >= margin ? 'above' : box.bottom + gap + height <= innerHeight - margin ? 'below' : box.right + gap + width <= innerWidth - margin ? 'right' : 'left';
     let left, top;
@@ -209,13 +215,22 @@
       if (++whole.index >= whole.queue.length) { end(); return; } runItem(whole.queue[whole.index].id);
     });
   }
+  // The way to the Deck Constructor from where the player is: DuelingBook's own button, Spellspeed's Decks, or on the front page
+  // the Enter button first (first-run check, 2026-11-26: the tip floated over the logo with no button to point at).
+  function toConstructor() {
+    // The button is named as it reads: DUEL! on DuelingBook's own front page, Enter on Spellspeed's (app.js); the tip points at it
+    // (first-launch review, 2026-11-26: it said Enter and Decks while pointing at DUEL!).
+    const front = !first('#deck_btn', '.sa-place[data-place="decks"]') && !!first('#duel_btn'), enter = document.documentElement.classList.contains('dblite-app-out') ? 'Enter' : 'DUEL!';
+    return { title: 'Deck Constructor', text: front ? `Press ${enter}, then open the Deck Constructor.` : 'Open the Deck Constructor first.',
+      target: () => first('#deck_btn', '.sa-place[data-place="decks"]', '#duel_btn'), done: ready };
+  }
   function runItem(id) {
     if (whole) {
       const item = items.find(item => item.id === id), group = rules.guideGroups.find(([group]) => group === item.group)[1];
       whole.label.textContent = `🧭 Tour · ${group} · ${whole.index + 1} of ${whole.queue.length}`;
     }
     if (!ready()) {
-      runSteps([{ title: 'Deck Constructor', text: 'Open the Deck Constructor first.', target: () => first('#deck_btn'), done: ready }], () => runItem(id)); return;
+      runSteps([toConstructor()], () => runItem(id)); return;
     }
     if (['search', 'describe', 'recent'].includes(id) && panel('lab')) query('.dblite-lab-back')?.click();
     if (['search', 'describe'].includes(id)) document.querySelectorAll('.dblite-builder-search .dblite-fetch-clear').forEach(node => { if (visible(node)) node.click(); });
@@ -226,7 +241,7 @@
     removeCoach(); whole?.strip.remove(); whole = null; pending = null;
     if (!ready()) {
       open(); pending = { tour, id, until: Date.now() + 600000 };
-      runSteps([{ title: 'Deck Constructor', text: 'Open the Deck Constructor first.', target: () => first('#deck_btn'), done: ready }], () => check()); return;
+      runSteps([toConstructor()], () => check()); return;
     }
     close();
     if (tour) {
@@ -251,20 +266,26 @@
     if (event.type === 'change' && target.matches?.('.dblite-history-recent')) tick('recent', true);
   }
   function check() {
-    if (window.DBETTERRebuilding || !document.body) return;
-    if (chips()) tick('describe');
-    for (const id of ['access', 'starters', 'ideas']) if (labelShows(id)) tick(id);
-    for (const id of ['lab', 'odds', 'siding', 'history', 'chat']) if (panel(id)) tick(id);
-    if (first('.dblite-duel-side')) tick('sidePlan');
-    if (query('.dblite-line-toggle[aria-pressed="true"]')) tick('lines');
+    if (document.hidden || window.DBETTERRebuilding || !document.body) return;
+    // In a duel the deck builder is out of sight: nothing to look for there (its scans ran every 0.7 s, ~3 ms each); the Solo Line
+    // view is in the duel itself.
+    if (playing()) { if (!done.has('lines') && query('.dblite-line-toggle[aria-pressed="true"]')) tick('lines'); if (launch) { launch.remove(); launch = launchAnchor = launchPreview = null; launchObserver.disconnect(); } close(); removeCoach(); if (whole) { whole.strip.remove(); whole.paused = true; } return; }
+    const label = window.currentLabel, builder = (!label || label === 'deck_constructor' || whole?.paused) && ready();
+    if (builder || !label) {
+      if (!done.has('describe') && chips()) tick('describe');
+      for (const id of ['access', 'starters', 'ideas']) if (!done.has(id) && labelShows(id)) tick(id);
+      for (const id of ['lab', 'odds', 'siding', 'history', 'chat']) if (!done.has(id) && panel(id)) tick(id);
+    }
+    if ((!label || /^duel/.test(label)) && !done.has('lines') && query('.dblite-line-toggle[aria-pressed="true"]')) tick('lines');
     // The button above Solo: off in the settings (Guide button), or gone once every tool was tried (user, 2026-11-15);
     // the Spellspeed menu's Open the guide still opens the checklist.
-    if (ready() && buttonWanted()) {
+    if (builder && buttonWanted()) {
       const solo = query('#deck_constructor div.dblite-solo-launch');
       if (solo && (!launch?.isConnected || launch.nextElementSibling !== solo)) {
-        launch?.remove(); launch = button('', () => dock ? close() : open(), 'dbetter-guide-button'); solo.before(launch); progress();
+        launch?.remove(); launch = button('', () => dock ? close() : open(), 'dbetter-guide-button'); solo.before(launch); launchLayoutDirty = true; progress();
       }
-      if (solo && launch) {
+      // Stylesheets can move the launcher or preview without mutating either element.
+      if (solo && launch && (launchAnchor !== solo || launchLayoutDirty || Date.now() - launchCheckedAt >= 3000)) {
         const css = getComputedStyle(solo), top = (parseFloat(css.top) || solo.offsetTop) - 27;
         const placement = { top: top + 'px', left: css.left || '3px', width: css.width || '200px' };
         for (const [key, value] of Object.entries(placement)) if (launch.style[key] !== value) launch.style[key] = value;
@@ -273,8 +294,15 @@
           const height = Math.max(40, top - (parseFloat(getComputedStyle(preview).top) || 300) - 7) + 'px', root = query('#deck_constructor');
           if (root.style.getPropertyValue('--ssp-guide-text-height') !== height) root.style.setProperty('--ssp-guide-text-height', height);
         }
+        if (launchAnchor !== solo || launchPreview !== preview) {
+          launchObserver.disconnect();
+          launchObserver.observe(solo, { attributes: true, attributeFilter: ['class', 'style'] });
+          if (preview) launchObserver.observe(preview, { attributes: true, attributeFilter: ['class', 'style'] });
+          launchAnchor = solo; launchPreview = preview;
+        }
+        launchLayoutDirty = false; launchCheckedAt = Date.now();
       }
-    } else if (launch?.isConnected) { launch.remove(); launch = null; }
+    } else if (launch) { launch.remove(); launch = launchAnchor = launchPreview = null; launchObserver.disconnect(); }
     if (playing()) { close(); removeCoach(); if (whole) { whole.strip.remove(); whole.paused = true; } return; }
     if (whole?.paused && ready()) { whole.paused = false; document.body.append(whole.strip); finishItem(); return; }
     if (pending) {
@@ -283,15 +311,39 @@
     }
     if (coach?.step.done?.()) coach.next(); else place();
   }
-  for (const type of ['click', 'keydown', 'change']) document.addEventListener(type, detect, true);
+  let checkFrame = null, needsCheck = false, launchAnchor = null, launchPreview = null, launchLayoutDirty = true, launchCheckedAt = 0;
+  function schedule(checkState = true) {
+    if (!window.document || document.hidden || window.DBETTERRebuilding) return;
+    needsCheck ||= checkState;
+    if (checkFrame !== null) return;
+    checkFrame = requestAnimationFrame(() => {
+      checkFrame = null;
+      const state = needsCheck; needsCheck = false;
+      if (state) check(); else place();
+    });
+  }
+  const layoutChanged = () => { launchLayoutDirty = true; if (launch || coach || window.currentLabel === 'deck_constructor') schedule(); };
+  const launchObserver = new MutationObserver(layoutChanged);
+  for (const type of ['click', 'keydown', 'change']) document.addEventListener(type, event => {
+    detect(event);
+    if ((type !== 'keydown' || event.key === 'Enter') && (coach || launch || pending || event.target.closest?.('#deck_constructor,.dblite-own,#duel,#deck_btn,#duel_btn,.sa-place'))) schedule();
+  }, true);
   document.addEventListener('keydown', event => { if (event.key === 'Escape' && !coach) close(); }, true);
-  addEventListener('resize', place); addEventListener('scroll', place, true);
+  addEventListener('resize', layoutChanged); addEventListener('scroll', () => { if (coach) schedule(false); }, true);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { launchLayoutDirty = true; schedule(); } });
+  let constructorScreen = false;
+  new MutationObserver(() => {
+    if (!window.document) return;
+    const next = document.documentElement.classList.contains('dblite-in-constructor');
+    if (next !== constructorScreen) { constructorScreen = next; launchLayoutDirty = true; schedule(); }
+  }).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
   window.addEventListener('message', event => {
     if (event.source !== window || event.origin !== location.origin || window.DBETTERRebuilding) return;
     if (event.data?.type === 'DBLITE_SETTINGS') {
       config = rules.settings(event.data.settings);
       for (const id of config.guideDone) saving.delete(id);
       done.clear(); for (const id of [...config.guideDone, ...saving]) done.add(id); progress();
+      if (launch || window.currentLabel === 'deck_constructor') schedule();
     }
     if (event.data?.type === 'DBLITE_GUIDE_OPEN') {
       if (event.data.tour === true) startTour(); else if (ids.includes(event.data.item)) showItem(event.data.item); else open();
@@ -317,7 +369,7 @@
     .dbetter-guide-detail{padding:0 8px 10px 32px;font-size:12px}.dbetter-guide-detail p{margin:6px 0 10px}.dbetter-guide-detail a{margin-left:10px}
     .dbetter-guide [hidden],.dbetter-guide-ring[hidden],.dbetter-guide-arrow[hidden]{display:none!important}
     .dbetter-guide-button{box-sizing:border-box;display:block;width:200px;max-width:100%;height:24px;position:absolute;left:3px;cursor:pointer;border:1px solid var(--ssp-line,#3a4548);border-radius:4px;background:var(--ssp-input,#1b2224);color:var(--ssp-accent,#4fc3b5);font:12px/20px 'Segoe UI',Arial,sans-serif;padding:0 6px;z-index:2}
-    html #deck_constructor.dblite-overview-sized:has(.dbetter-guide-button) #preview_txt,#deck_constructor:has(.dbetter-guide-button) #preview_txt{max-height:var(--ssp-guide-text-height,125px)!important}
+    html #deck_constructor.dblite-overview-sized.dblite-has-guide #preview_txt,#deck_constructor.dblite-has-guide #preview_txt{max-height:var(--ssp-guide-text-height,125px)!important}
     .dbetter-guide-coach{z-index:2147483645;width:min(300px,calc(100vw - 16px));padding:12px 14px 10px;border-radius:10px}
     .dbetter-guide-title{display:block;font-size:14px}.dbetter-guide-coach p{margin:6px 0 8px}.dbetter-guide-wait{font-size:11px;color:var(--ssp-muted,#a3b2b8)}
     .dbetter-guide-actions{display:flex;gap:5px;justify-content:flex-end;flex-wrap:wrap}
@@ -330,5 +382,5 @@
   `;
   (document.head || document.documentElement).append(style);
   window.DBETTERGuide = { open, openDock: open, close, startTour, showItem, get done() { return ids.filter(id => done.has(id)); }, items };
-  setInterval(check, 700); check();
+  setInterval(check, 1000); check();
 })();

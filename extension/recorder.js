@@ -20,7 +20,9 @@
   // The timeline's speeds, with its sounds (user, 2026-10-29: the video played DuelingBook's old way). Without the
   // timeline (Enhancer's controls, or the timeline turned off) these map to DuelingBook's own playback.
   const SPEEDS = [['normal', '1×'], ['ff2', '2×'], ['ff4', '4×']], RATES = { normal: 1, ff2: 2, ff4: 4 };
-  const timeline = () => window.DBETTERRewind?.recordPlayback;
+  const replayControls = () => window.DBLiteOwnReplay?.active ? window.DBLiteOwnReplay.timeline : window.DBETTERRewind;
+  const timeline = () => replayControls()?.recordPlayback;
+  const captureRegion = () => window.DBLiteOwnReplay?.active && document.querySelector('.dblite-own .od-stage') || document.getElementById('duel');
   const RECORD_HASH = '#dbetter-record';
   const supported = () => !!(navigator.mediaDevices?.getDisplayMedia && window.MediaRecorder);
   const visible = node => !!node?.isConnected && node.getClientRects().length > 0 && getComputedStyle(node).visibility !== 'hidden';
@@ -119,6 +121,111 @@
     } catch (error) { console.warn('Spellspeed video duration:', error); return blob; }
   }
 
+  // The board crop excludes the chat rail. Burn only that action's public record into the video:
+  // a raw replay card (and even a player's private log) can identify a face-down banished card.
+  function publicCaption(play) {
+    if (!play) return null;
+    const chat = play.play === 'Duel message';
+    if (!chat && !/^(?:To (?:hand|GY|ED|[TB] Deck|ST|Deck)|Banish|SS |Attach|Detach|Move|Mill|Overlay)/i.test(play.play)) return null;
+    for (const row of [].concat(play.log || [])) {
+      if (row?.type !== (chat ? 'chat' : 'duel') || typeof row.public_log !== 'string') continue;
+      const text = row.public_log.replace(/\s+/g, ' ').trim();
+      if (!text) continue;
+      if (chat) return { lane: 'chat', text: [row.username, text.replace(/^"([\s\S]*)"$/, '$1')].filter(Boolean).join(' · ') };
+      // Inventory and targeting lines share these words. Only a card movement with a pile as its source qualifies.
+      if (/\bfrom (?:opponent.s )?(?:GY|graveyard|banish(?:ed)?|(?:extra )?deck)\b|^(?:\w+\s+){1,2}banished\b/i.test(text))
+        return { lane: 'move', text };
+    }
+    return null;
+  }
+
+  function recordingCaptions(region, fallback) {
+    const source = replayControls(), ownClock = !!source?.recordPlayback?.available();
+    const position = () => ownClock ? source.position?.() ?? 0 : (window.previous_plays || []).length;
+    const plays = () => ownClock ? source.analyse?.().all || [] : window.previous_plays || [];
+    const lanes = { move: [], chat: [] };
+    let last = position(), panel;
+    if (fallback) {
+      panel = document.createElement('div'); panel.className = 'dblite-video-captions';
+      region?.append(panel);
+    }
+    const now = () => performance.now();
+    function enqueue({ lane, text }) {
+      // Split long chat messages into consecutive subtitles so low-quality exports can show every word.
+      const pages = [text];
+      if (lane === 'chat' && text.length > 94) {
+        pages.length = 0;
+        for (const chunk of text.match(/\S{1,88}/gu) || []) {
+          const i = pages.length - 1;
+          if (i >= 0 && pages[i].length + chunk.length < 94) pages[i] += ' ' + chunk;
+          else pages.push(chunk);
+        }
+      }
+      for (const line of pages) {
+        const queue = lanes[lane], start = Math.max(now(), queue.at(-1)?.readUntil || 0);
+        const reading = Math.min(5200, Math.max(lane === 'chat' ? 1800 : 1350, line.split(/\s+/).length * 200));
+        queue.push({ text: line, start, readUntil: start + reading, end: start + Math.max(reading, lane === 'chat' ? 6500 : 3600) });
+      }
+    }
+    function sync(pos = position()) {
+      if (pos < last) { lanes.move.length = 0; lanes.chat.length = 0; }
+      if (pos > last) {
+        const all = plays();
+        for (let i = last; i < pos; i++) { const item = publicCaption(all[i]); if (item) enqueue(item); }
+      }
+      last = pos;
+      for (const queue of Object.values(lanes)) {
+        while (queue.length > 1 && queue[1].start <= now() || queue.length && queue[0].end <= now()) queue.shift();
+      }
+      if (panel) {
+        const text = [lanes.move[0]?.text, lanes.chat[0] && 'Chat · ' + lanes.chat[0].text].filter(Boolean).join('\n');
+        if (panel.textContent !== text) panel.textContent = text;
+        panel.hidden = !text;
+      }
+    }
+    const unsubscribe = ownClock && source.subscribe?.(({ pos }) => sync(pos));
+    // Both timelines normally skip chat. Land on the message itself, including consecutive messages.
+    const unstop = ownClock && source.playbackStops?.((from, to) => {
+      const all = plays();
+      for (let i = from; i < to; i++) if (all[i]?.play === 'Duel message' && publicCaption(all[i])) return i + 1;
+    });
+    return { lanes, sync,
+      delay(from, to) {
+        sync(from);
+        const all = plays();
+        let wait = 0;
+        for (let i = from; i < to; i++) {
+          const caption = publicCaption(all[i]);
+          if (caption) wait = Math.max(wait, (lanes[caption.lane].at(-1)?.readUntil || 0) - now());
+        }
+        return wait;
+      },
+      pending() { return Object.values(lanes).some(queue => (queue.at(-1)?.readUntil || 0) > now()); },
+      close() { if (unsubscribe) unsubscribe(); if (unstop) unstop(); panel?.remove(); }
+    };
+  }
+  function drawCaptions(ctx, width, top, size, lanes) {
+    const margin = Math.round(size * .75), start = margin + size * 3.5, max = width - start - margin;
+    ctx.fillStyle = '#101723'; ctx.fillRect(0, top, width, ctx.canvas.height - top);
+    ctx.textBaseline = 'top';
+    for (const [i, lane] of ['move', 'chat'].entries()) {
+      const text = lanes?.[lane]?.[0]?.text;
+      if (!text) continue;
+      const y = top + margin / 2 + i * size * 2.45;
+      ctx.font = 'bold ' + Math.round(size * .72) + 'px system-ui'; ctx.fillStyle = lane === 'chat' ? '#88dfc7' : '#a9caff';
+      ctx.fillText(lane === 'chat' ? 'CHAT' : 'CARD', margin, y + size * .15);
+      ctx.font = '600 ' + size + 'px system-ui'; ctx.fillStyle = '#f6f8fb';
+      const words = text.split(' '); let line = '', second = false;
+      for (const word of words) {
+        if (!second && line && ctx.measureText(line + ' ' + word).width > max) {
+          ctx.fillText(line, start, y, max); second = true; line = '';
+        }
+        line += (line ? ' ' : '') + word;
+      }
+      ctx.fillText(line, start, y + (second ? size * 1.12 : 0), max);
+    }
+  }
+
   // A fixed-size copy of the capture, a multiple of 16 pixels each way: the encoder never sees the frame size
   // change (a resized window, the crop settling) or an odd size. Null where canvases cannot be captured.
   async function fixedFrames(stream, preset = QUALITIES.medium) {
@@ -131,16 +238,20 @@
     canvas.width = Math.max(16, Math.round(width * ratio / 16) * 16); canvas.height = Math.max(16, Math.round(height * ratio / 16) * 16);
     const context = canvas.getContext('2d', { alpha: false });
     if (!context) return null;
+    const captionSize = Math.max(12, Math.round(Math.min(canvas.height * .033, canvas.width * .021)));
+    const boardHeight = canvas.height - Math.round(captionSize * 5.2);
     let running = true;
     const draw = () => {
       if (!running) return;
       const w = video.videoWidth, h = video.videoHeight;
       if (w && h) {
-        const scale = Math.min(canvas.width / w, canvas.height / h), dw = w * scale, dh = h * scale;
+        const scale = Math.min(canvas.width / w, boardHeight / h), dw = w * scale, dh = h * scale;
         context.fillStyle = '#000'; context.fillRect(0, 0, canvas.width, canvas.height);
-        context.drawImage(video, (canvas.width - dw) / 2, (canvas.height - dh) / 2, dw, dh);
+        context.drawImage(video, (canvas.width - dw) / 2, (boardHeight - dh) / 2, dw, dh);
+        session?.captions?.sync();
+        drawCaptions(context, canvas.width, boardHeight, captionSize, session?.captions?.lanes);
       }
-      if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(draw); else setTimeout(draw, 1000 / FPS);
+      setTimeout(draw, 1000 / FPS);
     };
     draw();
     const output = canvas.captureStream(FPS);
@@ -159,7 +270,7 @@
     const [track] = stream.getVideoTracks();
     // Only the duel screen (Chrome's Region Capture), scaled down to the preset's largest frame. The tab's own size
     // caps it: High is never sharper than the duel screen is on this monitor.
-    try { const duel = document.getElementById('duel'); if (window.CropTarget && track?.cropTo && duel) await track.cropTo(await window.CropTarget.fromElement(duel)); } catch (error) { console.warn('Spellspeed video crop:', error); }
+    try { const duel = captureRegion(); if (window.CropTarget && track?.cropTo && duel) await track.cropTo(await window.CropTarget.fromElement(duel)); } catch (error) { console.warn('Spellspeed video crop:', error); }
     try { await track?.applyConstraints({ width: { max: preset.width }, height: { max: preset.height }, frameRate: { max: FPS } }); } catch {}
     const type = mimeType(withAudio && stream.getAudioTracks().length > 0), frames = await fixedFrames(stream, preset).catch(() => null);
     // An encoder that refuses the preset's bitrate gets Medium's, then the browser's own choice.
@@ -180,6 +291,7 @@
     track?.addEventListener('ended', () => stopRecording());
     // Out of the picture before the first frame: this panel and DBETTER's other floating controls.
     document.documentElement.classList.toggle('dblite-recording', true); update();
+    session.captions = recordingCaptions(captureRegion(), !frames);
     recorder.start(1000);
     startPlayback(choice);
     session.timer = setInterval(watch, 500);
@@ -191,7 +303,8 @@
     const now = performance.now();
     document.title = `⏺ ${clock(now - session.started)} · ${megabytes(session.bytes)} — ${session.title}`;
     if (!inReplay()) { stopRecording(); return; }
-    if (replayFinished()) { session.quietSince ||= now; if (now - session.quietSince >= QUIET_MS) stopRecording(); }
+    session.captions.sync();
+    if (replayFinished() && !session.captions.pending()) { session.quietSince ||= now; if (now - session.quietSince >= QUIET_MS) stopRecording(); }
     else session.quietSince = 0;
   }
   function stopRecording() {
@@ -203,6 +316,7 @@
   function finish(chunks, type) {
     const current = session; if (!current) return;
     session = null;
+    current.captions?.close();
     current.frames?.stop(); current.stream.getTracks().forEach(track => track.stop());
     document.title = current.title;
     document.documentElement.classList.toggle('dblite-recording', false);
@@ -261,39 +375,65 @@
   function hookDuelOver() {
     const original = window.duelOver;
     if (typeof original !== 'function' || rules.hasHook(original, duelOverHook)) return;
-    duelOverHook = function (...args) { if (window.solo && window.duelist && !window.replay) endedDuel = window.duelId; return original.apply(this, args); };
-    rules.markHook(duelOverHook, original); window.duelOver = duelOverHook;
+    duelOverHook = function (...args) {
+      const soloDuel = window.solo && window.duelist && !window.replay;
+      if (soloDuel) endedDuel = window.duelId;
+      const result = original.apply(this, args);
+      if (soloDuel) queueUpdate();
+      return result;
+    };
+    rules.markHook(duelOverHook, original); Reflect.set(window, 'duelOver', duelOverHook);
   }
-  function update() {
-    if (window.DBETTERRebuilding) return;
+  let soloLink = null, lastPlacement = 0;
+  function update(force = true) {
+    if (window.DBETTERRebuilding || document.hidden) { observeLayout(false); return; }
     hookDuelOver();
     const replaying = config.replay && config.replayVideo && supported() && inReplay();
     // A deck-constructor Solo session has its own buttons (Reset deck, Back to deck): a Replay link joins them for
     // the whole duel, since DuelingBook's View Replay works mid-Solo. Record video is on the replay page (user,
     // 2026-10-27). Other Solo duels get a link once over.
     const column = config.replay && window.solo && window.duelist && !window.replay && window.duelId ? document.querySelector('#duel .dblite-solo-session') : null;
-    let inColumn = column?.querySelector('.dblite-solo-replay');
-    if (column && !inColumn) {
-      inColumn = document.createElement('a'); inColumn.className = 'dblite-solo-replay'; inColumn.target = '_blank'; inColumn.rel = 'noopener noreferrer'; inColumn.textContent = '▶ Replay';
-      inColumn.title = 'Opens this duel’s replay in a new tab, where Record video is too'; column.append(inColumn);
+    if (soloLink?.parentElement !== column) {
+      soloLink?.remove(); soloLink = null;
+      if (column) {
+        soloLink = document.createElement('a'); soloLink.className = 'dblite-solo-replay'; soloLink.target = '_blank'; soloLink.rel = 'noopener noreferrer'; soloLink.textContent = '▶ Replay';
+        soloLink.title = 'Opens this duel’s replay in a new tab, where Record video is too'; column.append(soloLink);
+      }
     }
-    if (inColumn) inColumn.href = rules.replayUrl(window.duelId);
-    document.querySelectorAll('.dblite-solo-replay').forEach(node => { if (node !== inColumn) node.remove(); });
+    if (soloLink && soloLink.getAttribute('href') !== rules.replayUrl(window.duelId)) soloLink.href = rules.replayUrl(window.duelId);
     const soloUrl = !column && config.replay && config.replayVideo && window.solo && window.duelist && !window.replay && endedDuel && endedDuel === window.duelId && visible(document.getElementById('duel')) ? rules.replayUrl(window.duelId) : null;
-    if (!replaying && !soloUrl && !session) { if (panel) panel.hidden = true; return; }
+    if (!replaying && !soloUrl && !session) {
+      if (panel && !panel.hidden) panel.hidden = true;
+      observeLayout(false); return;
+    }
     if (!panel) build();
-    panel.hidden = !!session;
-    for (const node of [record, speed, quality, audio.parentElement]) node.hidden = !replaying;
-    solo.hidden = !soloUrl; if (soloUrl) solo.href = soloUrl;
-    placePanel();
+    const changed = panel.hidden !== !!session || record.hidden === replaying || solo.hidden === !!soloUrl;
+    if (panel.hidden !== !!session) panel.hidden = !!session;
+    for (const node of [record, speed, quality, audio.parentElement]) if (node.hidden === replaying) node.hidden = !replaying;
+    if (solo.hidden === !!soloUrl) solo.hidden = !soloUrl;
+    if (soloUrl && solo.getAttribute('href') !== soloUrl) solo.href = soloUrl;
     // Opened from a finished Solo duel: point at the button (recording itself needs a click).
     panel.classList.toggle('dblite-record-invite', replaying && location.hash === RECORD_HASH);
+    if (panel.hidden) observeLayout(false);
+    else if (force || changed || Date.now() - lastPlacement >= 3000) { observeLayout(true); placePanel(); }
   }
   // Search the actual free rectangles; adaptive layout can move every column.
   // All obstacle edges are candidates, so a narrow free band is not missed by a grid.
   function placePanel() {
-    if (window.DBETTERRebuilding) return;
-    if (!window.document || !panel?.isConnected || panel.hidden) return;
+    if (window.DBETTERRebuilding || !window.document || document.hidden) return;
+    if (!panel?.isConnected || panel.hidden) return;
+    lastPlacement = Date.now();
+    // Over Spellspeed's own view nothing under the panel moves it: only the window, the panel itself or its neighbour does
+    // (measuring the whole page after every play took most of a replay step).
+    const tool = document.querySelector('body>.dblite-duel-tools')?.getBoundingClientRect?.();
+    const key = document.documentElement.classList.contains('dblite-own-on') ? [innerWidth, innerHeight, expanded, [...panel.children].map(n => (n.hidden ? 0 : n.offsetWidth ? 1 : 2)).join(''), panel.className.includes('invite'), tool && `${tool.left},${tool.top},${tool.width}`].join('|') : '';
+    if (key && key === placedFor) return;
+    placedFor = '';
+    place();
+    placedFor = key;
+  }
+  let placedFor = '';
+  function place() {
     const gap = 8, width = innerWidth, height = innerHeight;
     const obstacles = [...document.querySelectorAll('#field,#field_stats,#duel .card img,#preview,#duel_log,#chats,.chat,#duel .cout_txt,#duel .os_viewport,#duel input,#duel textarea,#duel button,#duel .button,#duel [id$="_btn"],#duel [id*="show_hand"],#duel [id*="hide_hand"],#duel [id*="show_both"],#watchers,#avatar1,#avatar2,.dblite-target-notices,.dblite-action-history,#dblite-replay-rate,#dblite-duel-tools,#dblite-vfx-volume,#dblite-next-game')]
       .filter(n => !panel.contains(n) && visible(n)).map(n => n.getBoundingClientRect()).filter(r => r.width > 0 && r.height > 0);
@@ -368,20 +508,33 @@
     } else { expanded = false; dockAnchor = null; dock.setAttribute('aria-expanded', 'false'); panel.classList.remove('dblite-record-expanded'); }
     Object.assign(panel.style, { left: `${Math.max(0, Math.round(spot.x))}px`, top: `${Math.max(0, Math.round(spot.y))}px`, bottom: 'auto' });
   }
-  window.addEventListener('resize', placePanel);
-  // Ignore our own positioning writes, but catch native and DBETTER layout
-  // mutations (including stylesheet changes in the adaptive layout).
-  // Card animations write styles every frame: skip them, and place at most once per 200 ms.
-  let placeTimer = null;
+  let frame = null;
+  function queueUpdate() {
+    if (frame !== null || !window.document || document.hidden || window.DBETTERRebuilding) return;
+    frame = requestAnimationFrame(() => { frame = null; if (window.document) update(); });
+  }
+  const anchors = '#content,#duel,#chats,.chat,#preview,#duel_log,#watchers,#avatar1,#avatar2,.dblite-action-history,#dblite-replay-rate,#dblite-duel-tools,.dblite-duel-tools,#dblite-vfx-volume,#dblite-next-game';
+  let layoutTargets = [];
   const layoutObserver = new MutationObserver(records => {
-    if (placeTimer || !panel || panel.hidden) return;
-    if (records.some(r => !panel.contains(r.target) && r.target !== panel && !r.target.closest?.('#field,.card,.dblite-fan') &&
-        (r.type === 'attributes' || ![...r.addedNodes, ...r.removedNodes].every(n => n === panel))))
-      placeTimer = setTimeout(() => { placeTimer = null; placePanel(); }, 200);
+    if (records.some(record => record.type === 'attributes' ||
+        [...record.addedNodes, ...record.removedNodes].some(node => node.nodeType === 1 && node.matches(anchors)))) queueUpdate();
   });
-  window.addEventListener('dbetter-rebuild-begin', () => { layoutObserver.disconnect(); if (placeTimer) clearTimeout(placeTimer); placeTimer = null; });
-  window.addEventListener('dbetter-rebuild-end', () => { layoutObserver.observe(document.documentElement, {subtree:true,childList:true,attributes:true,attributeFilter:['style','class','hidden']}); update(); });
-  layoutObserver.observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ['style', 'class', 'hidden'] });
+  function observeLayout(show) {
+    const nodes = show ? [document.body, ...document.querySelectorAll(anchors)] : [];
+    if (nodes.length === layoutTargets.length && nodes.every((node, i) => node === layoutTargets[i])) return;
+    layoutObserver.disconnect(); layoutTargets = nodes;
+    for (const node of nodes) layoutObserver.observe(node, node === document.body ? { childList: true } :
+      { childList: true, attributes: true, attributeFilter: ['style', 'class', 'hidden'] });
+  }
+  window.addEventListener('resize', () => { if (layoutTargets.length) queueUpdate(); });
+  window.addEventListener('dblite-solo-controls', queueUpdate);
+  window.addEventListener('dbetter-rebuild-begin', () => {
+    observeLayout(false);
+    if (frame !== null) cancelAnimationFrame(frame);
+    frame = null;
+  });
+  window.addEventListener('dbetter-rebuild-end', queueUpdate);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) observeLayout(false); else queueUpdate(); });
   window.addEventListener('message', event => {
     if (event.source !== window || event.origin !== location.origin || event.data?.type !== 'DBLITE_SETTINGS') return;
     config = rules.settings(event.data.settings || {}); if (!config.replayVideo) stopRecording(); update();
@@ -390,6 +543,7 @@
   // font is !important because DuelingBook writes an inline font-size on every select when the window resizes.
   const style = document.createElement('style');
   style.textContent = `
+    .dblite-video-captions:not([hidden]):not(:empty){position:absolute!important;z-index:2147482000!important;left:2%;right:2%;bottom:1%;padding:.4em .65em;white-space:pre-wrap;overflow-wrap:anywhere;pointer-events:none;background:#101723f5;color:#f6f8fb;border-radius:4px;font:600 clamp(14px,1.65vw,24px)/1.2 system-ui}
     #dblite-record{position:fixed;left:12px;bottom:62px;z-index:2147483000;display:flex;flex-wrap:wrap;gap:2px;align-items:center;max-width:min(560px,calc(100vw - 24px));background:var(--ssp-panel);border:1px solid var(--ssp-line);border-radius:6px;padding:3px 4px;color:var(--ssp-text);font:10px/1.25 system-ui,sans-serif;box-shadow:0 6px 18px #0007}
     #dblite-record[hidden],#dblite-record [hidden]{display:none!important}
     #dblite-record.dblite-record-compact:not(.dblite-record-expanded)>:not(.dblite-record-dock){display:none!important}
@@ -400,9 +554,9 @@
     .dblite-record-status{opacity:.85}
     #duel .dblite-solo-session .dblite-solo-replay{display:block;width:98px;height:22px;box-sizing:border-box;line-height:20px;text-align:center;border:1px solid var(--ssp-line);border-radius:4px;background:var(--ssp-panel);color:var(--ssp-text);font:11px system-ui;text-decoration:none;cursor:pointer}
     #duel .dblite-solo-session .dblite-solo-replay:hover{background:var(--ssp-panel-2)}
-    html.dblite-recording :is(#dblite-replay-rate,#dblite-vfx-volume,#dblite-status,#dblite-replay){visibility:hidden!important}
+    html.dblite-recording :is(#dblite-record,#dblite-replay-rate,#dblite-vfx-volume,#dblite-status,#dblite-replay){visibility:hidden!important}
   `;
   document.head.append(style);
-  setInterval(update, 1000); update();
-  window.DBETTERRecorder = Object.freeze({ start: startRecording, stop: stopRecording, recording: () => !!session, mimeType, fileName, update, webmDuration, qualities: QUALITIES });
+  setInterval(() => update(false), 1000); update();
+  window.DBETTERRecorder = Object.freeze({ start: startRecording, stop: stopRecording, recording: () => !!session, captionDelay: (from, to) => session?.captions?.delay(from, to) || 0, mimeType, fileName, update, webmDuration, qualities: QUALITIES });
 })();

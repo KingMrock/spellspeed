@@ -38,7 +38,9 @@
         const original = window[name];
         if (typeof original !== 'function' || rules.hasHook(original, turnHooks.get(name))) continue;
         const wrapped = function (data, ...rest) {
-          if (['duelStart', 'beginNextDuel', 'resetGame'].includes(name)) { turnSnapshot = null; if (window.DBETTERRebuilding) historyTape.push({ pos: playNumber(), clear: true }); else clearHistories(); }
+          // A new game (a match's next one, Solo's reset) deals a fresh hand under the same player and duel id: Keep hand
+          // revealed ends with the game, or it would reveal the next opening hand (audit, 2026-11-28).
+          if (['duelStart', 'beginNextDuel', 'resetGame'].includes(name)) { turnSnapshot = null; handReveal = null; if (window.DBETTERRebuilding) historyTape.push({ pos: playNumber(), clear: true }); else clearHistories(); }
           const result = original.call(this, data, ...rest);
           if (['watchDuelResponse', 'initDuel'].includes(name)) {
             // DB adds a presentation-only turn on watch/rejoin. Preserve its
@@ -49,11 +51,11 @@
           }
           return result;
         };
-        rules.markHook(wrapped, original); turnHooks.set(name, wrapped); window[name] = wrapped;
+        rules.markHook(wrapped, original); turnHooks.set(name, wrapped); Reflect.set(window, name, wrapped);
       }
     }
     function fieldPlaying() {
-      return window.duel_active && !window.resetting && !/^(rps|tp)_|sid/i.test(window.currentLabel || '') &&
+      return rules.duelOn() && !window.resetting && !/^(rps|tp)_|sid/i.test(window.currentLabel || '') &&
         (!window.currentLabel || Number(window.turnCount) > 0) &&
         !['siding','siding1','siding2'].some(id => api.visible(document.getElementById(id)));
     }
@@ -72,9 +74,17 @@
     // Viewer positions, one per zone (user, 2026-10-29: the Deck, Extra Deck, GY and banished viewers each keep their own
     // place, across reloads). Without one, the viewer centres on the field, clear of the card overview.
     let savedPositions = {}, moving = null, peeking = false, spaceCaptured = false;
+    // Where an automatically placed viewer opened (viewport px). It stays there while it is open: re-renders (cards
+    // added or removed, faces loaded, the overview appearing) must not move it (player's report, 2026-11-22: the Deck
+    // viewer jumped by itself in Solo). Cleared when the viewer closes, the window resizes, the dock changes or the
+    // viewer is centred again.
+    let fanAnchor = null;
     const positionZone = () => (fanPassDescriptor || viewZone())?.zone || '';
-    const zonePosition = () => savedPositions[positionZone()] || null;
-    const defaultAppearance = { size: 100, transparency: 92, windowOpacity: 68, showHints: true, sortLayout: 'adaptive', perRow: 0, maxRows: 0 };
+    // The Graveyard and banished viewers, yours and your opponent's, share one place (user, 2026-11-18: they follow each
+    // other); the Deck and the Extra Deck keep their own.
+    const positionKey = zone => zone === 'Banished' ? 'Graveyard' : zone;
+    const zonePosition = () => savedPositions[positionKey(positionZone())] || null;
+    const defaultAppearance = { size: 100, cardSize: 100, transparency: 92, windowOpacity: 68, showHints: true, sortLayout: 'adaptive', perRow: 0, maxRows: 0 };
     // Viewer size chosen by dragging its right edge, bottom edge or corner (unscaled px); null = automatic.
     let viewDims = null;
     try { const saved = JSON.parse(localStorage.getItem('dblite-view-dimensions')); if (Number.isFinite(saved?.width) && Number.isFinite(saved?.height)) viewDims = saved; } catch { /* Automatic size. */ }
@@ -82,7 +92,9 @@
     let appearance = { ...defaultAppearance }, settingsPanel, settingsAnchor;
     try {
       const saved = JSON.parse(localStorage.getItem('dblite-view-settings'));
-      appearance = { size: bounded(saved?.size, 40, 150, 100), transparency: bounded(saved?.transparency, 0, 98, 92),
+      appearance = { size: bounded(saved?.size, 40, 150, 100),
+        // Card size scales only the Fan/Grid tiles; View size scales the whole window.
+        cardSize: bounded(saved?.cardSize, 60, 160, 100), transparency: bounded(saved?.transparency, 0, 98, 92),
         windowOpacity: bounded(saved?.windowOpacity, 0, 100, 68),
         showHints: typeof saved?.showHints === 'boolean' ? saved.showHints : true,
         sortLayout: ['adaptive', 'continuous', 'stacked'].includes(saved?.sortLayout) ? saved.sortLayout : 'adaptive',
@@ -111,12 +123,19 @@
       const saved = JSON.parse(localStorage.getItem('dblite-view-positions'));
       for (const [zone, point] of Object.entries(saved && typeof saved === 'object' ? saved : {}))
         if (Object.hasOwn(zones, zone) && Number.isFinite(point?.left) && Number.isFinite(point?.top)) savedPositions[zone] = { left: point.left, top: point.top };
+      if (!savedPositions.Graveyard && savedPositions.Banished) savedPositions.Graveyard = savedPositions.Banished;
+      delete savedPositions.Banished;
       // The single position of earlier versions often sat over the card overview: the field-centred default replaces it.
       localStorage.removeItem('dblite-view-position');
     } catch { /* Keep automatic placement when storage is unavailable or invalid. */ }
     let observedView = null;
     let watchedView = null, watchedDisplay = '';
     const targets = new Map();
+    const ownView = () => document.documentElement.classList.contains('dblite-own-on');
+    function markHtml(name, on) {
+      const classes = document.documentElement.classList;
+      if (classes.contains(name) !== !!on) classes.toggle(name, !!on);
+    }
     const viewObserver = new MutationObserver(records => {
       if (!watchedView?.isConnected) return;
       const display = watchedView?.style.display;
@@ -124,9 +143,9 @@
       watchedDisplay = display;
       // Native show()/append() calls can come from existing event handlers or
       // delayed server responses. Mutation delivery runs before the next paint.
-      if (changed) { fanProbe = ""; refreshFan(); }
+      if (changed && !document.hidden) { fanProbe = ""; refreshFan(); }
     });
-    let fanPassDescriptor = null, fanConcealment = null, fanProbe = "", fanSafety = 0, fanDockStamp = "";
+    let fanPassDescriptor = null, fanConcealment = null, fanProbe = "", fanViewClass, fanSafety = 0, fanDockStamp = "";
     const dirtyFaces = new Set();
     const faceObserver = new MutationObserver(records => {
       for (const record of records) {
@@ -161,7 +180,7 @@
     const nativeReady = () => api.canPlay() && !api.pendingSelection() && !api.occupied();
     const context = () => ({ player: player(), duel: window.duelId });
     function contextValid(ctx) {
-      return !!ctx && ctx.player === player() && ctx.duel === window.duelId && window.duel_active && window.duelist &&
+      return !!ctx && ctx.player === player() && ctx.duel === window.duelId && rules.duelOn() && window.duelist &&
         !window.replay && !window.automatic && !window.tag_duel && !window.paused && !document.hidden &&
         typeof window.DBO_chooseZone !== 'function' && api.visible(document.getElementById('cig1_txt'));
     }
@@ -173,7 +192,7 @@
       return !!ctx?.player && ctx.player === player() && ctx.duel === window.duelId &&
         (ctx.opponent === undefined || ctx.opponent === window.player2) &&
         (ctx.observing === undefined || ctx.observing === observing()) &&
-        (window.duel_active || (allowFinished && observing())) && !window.resetting && !document.hidden && typeof window.DBO_chooseZone !== 'function' &&
+        (rules.duelOn() || (allowFinished && observing())) && !window.resetting && !document.hidden && typeof window.DBO_chooseZone !== 'function' &&
         (observing() ? api.visible(document.getElementById('duel')) : contextValid(ctx));
     }
     // Only mirror a list that DB has already opened. Never request a hidden
@@ -277,6 +296,7 @@
       appearanceStyle.textContent = `.dblite-fan{--dblite-window-opacity:${appearance.windowOpacity / 100}}.dblite-view-peek{opacity:${(100 - appearance.transparency) / 100}!important}`;
       if (save) saveAppearance();
       if (!relayout) return;
+      fanAnchor = null; // A new View size or layout chosen in ⚙ is placed afresh, as before.
       updateHelperText();
       fanKey = ''; refreshFan();
     }
@@ -291,13 +311,13 @@
         const close = button('×', () => closeSettings(true)); close.setAttribute('aria-label', 'Close viewer settings');
         header.append(element('strong', '', 'Viewer settings'), close); settingsPanel.append(header);
         const inputs = [];
-        for (const [key, label, min, max, step] of [['size', 'View size', 40, 150, 5], ['windowOpacity', 'Window opacity', 0, 100, 1], ['transparency', `${rules.keyLabel(api.config().keys.peek)} transparency`, 0, 98, 1]]) {
+        for (const [key, label, min, max, step] of [['size', 'View size', 40, 150, 5], ['cardSize', 'Card size', 60, 160, 5], ['windowOpacity', 'Window opacity', 0, 100, 1], ['transparency', `${rules.keyLabel(api.config().keys.peek)} transparency`, 0, 98, 1]]) {
           const row = element('label'), caption = element('span', 'dblite-setting-caption', label), output = element('output', '', `${appearance[key]}%`);
           const input = element('input'); input.type = 'range'; input.min = min; input.max = max; input.step = step;
           input.value = appearance[key]; input.setAttribute('aria-label', label); input.setAttribute('aria-valuetext', `${appearance[key]}%`);
           input.oninput = () => {
             appearance[key] = bounded(input.valueAsNumber, min, max, defaultAppearance[key]);
-            output.textContent = `${appearance[key]}%`; input.setAttribute('aria-valuetext', output.textContent); updateAppearance(true, key === 'size');
+            output.textContent = `${appearance[key]}%`; input.setAttribute('aria-valuetext', output.textContent); updateAppearance(true, key === 'size' || key === 'cardSize');
           };
           caption.append(output); row.append(caption, input); settingsPanel.append(row); inputs.push({ key, input, output });
         }
@@ -398,6 +418,7 @@
       if (!fan) return;
       const band = api.config().adaptiveLayout && api.config().adaptiveDock && window.DBLiteLayout?.band;
       const scale = appearance.size / 100;
+      fan.style.zoom = String(scale);
       if (!point && band) { fan.style.maxWidth = band.width / scale + 'px'; fan.style.maxHeight = band.height / scale + 'px'; point = { left: band.left, top: band.top }; }
       else { fan.style.maxWidth = (innerWidth - 32) / scale + 'px'; fan.style.maxHeight = (innerHeight - 32) / scale + 'px'; }
       // Phones: between the card overview and the OK / Thinking column, so neither is covered.
@@ -405,13 +426,19 @@
       const phoneArea = !moving && !band && document.documentElement.classList.contains('dbetter-phone') ? phoneViewerArea() : null;
       if (phoneArea) fan.style.maxWidth = (phoneArea.right - phoneArea.left) / scale + 'px';
       const rect = fan.getBoundingClientRect();
+      // An automatic place is decided once per opening (fanAnchor), then only kept inside the window.
+      const automatic = !point && !phoneArea && !band;
+      if (automatic && fanAnchor) point = fanAnchor;
       // Staying in the window comes first: a viewer wider than the space beside the overview is centred as before.
       const area = !point && !phoneArea && !band ? fieldViewerArea() : null, fieldArea = area && rect.width <= area.right - area.left ? area : null;
       const left = phoneArea ? Math.max(phoneArea.left, Math.min(phoneArea.left + (phoneArea.right - phoneArea.left - rect.width) / 2, phoneArea.right - rect.width)) :
         fieldArea ? Math.max(fieldArea.left, Math.min(fieldArea.centerX - rect.width / 2, fieldArea.right - rect.width)) :
         Math.max(16, Math.min(point?.left ?? (innerWidth - rect.width) / 2, innerWidth - rect.width - 16));
       const top = Math.max(phoneArea ? 6 : 16, Math.min(phoneArea ? (innerHeight - rect.height) / 2 : point?.top ?? (fieldArea ? fieldArea.centerY - rect.height / 2 : (innerHeight - rect.height) / 2), innerHeight - rect.height - (phoneArea ? 6 : 16)));
-      fan.style.left = `${left}px`; fan.style.top = `${top}px`;
+      // zoom also scales the viewer's own left/top: write them in its zoomed pixels, return viewport pixels.
+      fan.style.left = `${left / scale}px`; fan.style.top = `${top / scale}px`;
+      // Anchor only a laid-out viewer: an empty first pass has no real size yet.
+      if (automatic && !fanAnchor && rect.width && fan.querySelector('.dblite-fan-card')) fanAnchor = { left, top };
       return { left, top };
     }
     // Desktop default: centred on the field, right of the card overview (never over it).
@@ -431,7 +458,7 @@
       return right - left > 200 ? { left, right } : null;
     }
     function rememberPosition(point) {
-      const zone = positionZone();
+      const zone = positionKey(positionZone());
       if (!Object.hasOwn(zones, zone)) return;
       if (point) savedPositions[zone] = { left: point.left, top: point.top }; else delete savedPositions[zone];
       try { localStorage.setItem('dblite-view-positions', JSON.stringify(savedPositions)); } catch { /* Keep the position for this page when storage is unavailable. */ }
@@ -442,7 +469,7 @@
       else positionFan(moving.start);
       moving = null; fan?.classList.toggle('dblite-view-moving', false);
     }
-    function centerFan() { finishMoving(false); rememberPosition(null); positionFan(); }
+    function centerFan() { finishMoving(false); rememberPosition(null); fanAnchor = null; positionFan(); }
     function moveHandle() {
       const handle = button('⠿', () => {}, 'dblite-move');
       handle.setAttribute('aria-label', 'Move card viewer');
@@ -461,7 +488,7 @@
     function hideFan() {
       finishMoving(false); closeSettings(); setPeek(false);
       faceObserver.disconnect(); observedView = null; dirtyFaces.clear();
-      fan?.remove(); fan = null; fanKey = ''; fanZone = ''; sortedFan = false;
+      fan?.remove(); fan = null; fanKey = ''; fanZone = ''; sortedFan = false; fanAnchor = null;
       clearTileMotions();
       classicSwitch?.remove(); classicSwitch = null;
       { const view = nativeView(); view?.classList.toggle('dblite-native-view', false); view?.classList.toggle('dblite-classic-sized', false); }
@@ -473,7 +500,7 @@
     let zonePickViewer = false;
     function viewerDuringZonePick() {
       const picking = !!(fan || classicSwitch || window.viewing && zones[window.viewing]) && api.pendingSelection() && !sequence && !wizard && !soloPractice && !panel;
-      document.documentElement.classList.toggle('dblite-zone-pick', picking);
+      markHtml('dblite-zone-pick', picking);
       if (picking) { zonePickViewer = true; closeMenu(); return; }
       if (!zonePickViewer) return;
       zonePickViewer = false;
@@ -602,7 +629,7 @@
       // transient declaration effects; descendant front/back styles still count.
       const stamp = node => {
         if (node.nodeType !== 1) return node.textContent;
-        if (node.classList.contains('dblite-declare-glow')) return '';
+        if (node.classList.contains('dblite-declare-glow') || node.classList.contains('dblite-opt-badge')) return '';
         const attrs = [...node.attributes].filter(a => !['id', 'style', 'class'].includes(a.name)).map(a => [a.name,a.value]);
         const classes = [...node.classList].filter(c => c !== 'dblite-declaring').sort();
         const styles = Array.from(node.style).filter(p => !(node === root && ['left','top','transform','z-index','opacity'].includes(p)) && !(node === root.querySelector(':scope > .content') && p === 'transform')).map(p => [p,node.style.getPropertyValue(p),node.style.getPropertyPriority(p)]);
@@ -613,7 +640,7 @@
       // Preserve the native front/back visibility and composed artwork. Only
       // the copy's positioning is normalized; live cards keep their transforms.
       const clone = rules.cleanFanClone(card[0].cloneNode(true)); clone.removeAttribute('id');
-      clone.querySelectorAll('.dblite-declare-glow').forEach(node => node.remove());
+      clone.querySelectorAll('.dblite-declare-glow,.dblite-opt-badge').forEach(node => node.remove());
       clone.querySelectorAll('.dblite-declaring').forEach(node => node.classList.toggle('dblite-declaring', false));
       const content = clone.querySelector(':scope > .content');
       if (content) content.style.transform = 'none';
@@ -703,7 +730,7 @@
     function historyAccepts(ctx) {
       // Recording received actions must continue in a background tab. Input
       // permissions and animation visibility are separate from this log.
-      return historyMatches(ctx) && (window.duel_active || renderingRebuildHistory) && !window.tag_duel &&
+      return historyMatches(ctx) && (rules.duelOn() || renderingRebuildHistory) && !window.tag_duel &&
         typeof window.DBO_chooseZone !== 'function' && (window.DBETTERRebuilding || api.visible(document.getElementById('duel')));
     }
     function clearHistories() {
@@ -903,12 +930,12 @@
         };
         rules.markHook(wrapped, original); wrapped.dbliteSignalHook = true;
         wrapped.dbliteSoundHook = original.dbliteSoundHook;
-        window[name] = wrapped;
+        Reflect.set(window, name, wrapped);
       }
     }
     function refreshNotices() {
       if (window.DBETTERRebuilding) return;
-      document.documentElement.classList.toggle('dblite-profile-layout', !window.tag_duel && typeof window.DBO_chooseZone !== 'function' && api.config().actionHistory !== false);
+      markHtml('dblite-profile-layout', !window.tag_duel && typeof window.DBO_chooseZone !== 'function' && api.config().actionHistory !== false);
       if (historyContext && !historyMatches(historyContext)) clearHistories();
       const duel = document.getElementById('duel');
       // Off (Classic look): DuelingBook's profiles stay where the histories would be.
@@ -917,7 +944,7 @@
         restoreProfiles();
         refreshDuelLayout(); return;
       }
-      if (!historyContext && window.duel_active) historyContext = viewContext();
+      if (!historyContext && rules.duelOn()) historyContext = viewContext();
       if (historyContext) for (const p of [player(), window.player2]) if (p) ensureHistory(p);
       positionNotices();
     }
@@ -957,6 +984,8 @@
       histories.set(p, history); return history;
     }
     function positionNotices() {
+      // Hidden under Spellspeed's own duel view (but not in its DuelingBook layout); placed again when DuelingBook's screen is back.
+      if (document.documentElement.classList.contains('dblite-own-on') && !document.documentElement.classList.contains('dblite-own-under')) return;
       refreshDuelLayout();
       if (historiesOff()) return;
       const duel = document.getElementById('duel');
@@ -1121,6 +1150,7 @@
       if (follow) { if (!renderingRebuildHistory) list.scrollTop = list.scrollHeight; }
       else latest.hidden = false;
       if (!renderingRebuildHistory) positionNotices();
+      return node;
     }
     function subtractGap(gaps, start, end) {
       return gaps.flatMap(([low, high]) => end <= low || start >= high ? [[low, high]] :
@@ -1130,14 +1160,15 @@
       const duel = document.getElementById('duel');
       if (!duel) return;
       // Off (Classic look): DuelingBook's own phases, Turn button, life point controls and die / coin / token / counter buttons.
-      duel.classList.toggle('dblite-duel-layout', api.config().duelLayout !== false && (!!window.duel_active || (!!player() && /^duel_start/.test(window.currentLabel || '') && api.visible(duel))));
+      // Not under the DuelingBook look of the own view: its copies show DuelingBook's plain screen (db-layout.js).
+      duel.classList.toggle('dblite-duel-layout', api.config().duelLayout !== false && !document.documentElement.classList.contains('dblite-own-dblook') && (!!rules.duelOn() || (!!player() && /^duel_start/.test(window.currentLabel || '') && api.visible(duel))));
       duel.classList.toggle('dblite-layout-links', !!window.links && !window.speed && !window.rush);
       duel.classList.toggle('dblite-layout-observer', observing());
       duel.classList.toggle('dblite-phase-chat', phaseChatReady());
       duel.classList.toggle('dblite-opening', /^(rps|tp)_/.test(window.currentLabel || ''));
     }
     function phaseChatReady() {
-      return !!window.duelist && !window.replay && !!window.duel_active &&
+      return !!window.duelist && !window.replay && !!rules.duelOn() &&
         /^duel_start/.test(window.currentLabel || '') && !window.resetting &&
         typeof window.Send === 'function' && !!window.turn_player?.username &&
         /^(DP|SP|M1|BP|M2|EP)$/.test(window.currentPhase || '');
@@ -1158,10 +1189,11 @@
       // cached front in a hidden pile as evidence of a reveal.
       const revealed = verb === 'declared' && (data.card?.name || data.name);
       const cardName = typeof revealed === 'string' && revealed ? revealed : targetName(card, location);
-      appendHistory(data, verb === 'declared' ? 'Declared' : 'Targeted', cardName, location.zone, color, card);
+      const node = appendHistory(data, verb === 'declared' ? 'Declared' : 'Targeted', cardName, location.zone, color, card);
       fieldMessage([player(), window.player2].find(p => p?.username === data.username), verb,
         (verb === 'declared' ? 'Declared' : 'Targeted') + ' · ' + cardName + ' · ' + location.zone, signalReceipts.get(data)?.revision, {cardName, zone:location.zone});
       refreshSignals();
+      return node;
     }
     function targetReceived(data) {
       const color = actorColor(data);
@@ -1183,13 +1215,25 @@
     }
     const declarations = [];
     let declarationBanner = null;
+    const sayEffect = window.SpellspeedDeclare?.create({ config: api.config, targetLocation, declareAnchor: effectAnchor, element, isolate });
+    window.DBLiteEffects = sayEffect;
     function prepareDeclare(data) {
       const card = eventCard(data), location = card && targetLocation(card);
       if (!card || !location || !historyAccepts(viewContext())) return null;
       return { ...viewContext(), card, location, viewing: window.viewing || '', data, queue: window.actionsQueue, action: window.actionsQueue?.[0] };
     }
-    function declareAnchor(card) {
+    function declareTile(card) {
       const tile = [...(fan?.querySelectorAll('.dblite-fan-card') || [])].find(tile => api.same(proxies.get(tile), card));
+      return tile?.isConnected && api.visible(tile) ? tile : null;
+    }
+    // Spellspeed's own duel view covers DuelingBook's cards: the picker goes beside its card there.
+    function effectAnchor(card) {
+      if (!document.documentElement.classList.contains('dblite-own-on')) return declareAnchor(card);
+      const key = String(id(card)).replace(/["\\]/g, '');
+      return document.querySelector(`.dblite-own :is(.od-arc,.od-viewer) .od-card[data-card-id="${key}"]`) || document.querySelector(`.dblite-own .od-card[data-card-id="${key}"]`) || declareAnchor(card);
+    }
+    function declareAnchor(card) {
+      const tile = declareTile(card);
       // DB positions a card by its center: its .content is translated -50%.
       // Attaching to that layer also follows defense rotation and board zoom.
       const node = tile || card[0]?.querySelector(':scope > .content');
@@ -1218,11 +1262,11 @@
         anchor.classList.toggle('dblite-declaring', true);
         const tile = anchor.classList.contains('dblite-fan-card');
         const face = tile ? anchor.querySelector('.dblite-fan-face') : anchor;
-        const width = tile ? 100 : parseFloat(getComputedStyle(anchor).width) || 400;
-        const height = tile ? 145 : parseFloat(getComputedStyle(anchor).height) || 580;
+        const width = tile ? face.offsetWidth || 100 : parseFloat(getComputedStyle(anchor).width) || 400;
+        const height = tile ? face.offsetHeight || 145 : parseFloat(getComputedStyle(anchor).height) || 580;
         const rect = face.getBoundingClientRect();
         const scale = Math.max(.05, Math.max(rect.width, rect.height) / Math.max(width, height));
-        Object.assign(effect.node.style, { width: tile ? '100px' : '100%', height: tile ? '145px' : '100%' });
+        Object.assign(effect.node.style, { width: tile ? `${width}px` : '100%', height: tile ? `${height}px` : '100%' });
         effect.node.style.setProperty('--dblite-declare-stroke', `${2.5 / scale}px`);
         effect.node.style.setProperty('--dblite-declare-radius', `${4 / scale}px`);
         effect.node.style.setProperty('--dblite-declare-blur', `${13 / scale}px`);
@@ -1232,8 +1276,10 @@
     function declareReceived(snapshot) {
       if (!snapshot || !historyAccepts(snapshot) || eventCard(snapshot.data) !== snapshot.card ||
           (snapshot.action && (window.actionsQueue !== snapshot.queue || window.actionsQueue?.[0] !== snapshot.action))) return false;
-      showNotice(snapshot.data, actorColor(snapshot.data), 'declared', snapshot);
+      const historyNode = showNotice(snapshot.data, actorColor(snapshot.data), 'declared', snapshot);
       if (window.DBETTERRebuilding) return true;
+      // Say which effect (declare-effects.js): the declaring player picks it after the declaration; the entry notes it.
+      sayEffect?.declared(snapshot, historyNode);
       if (!(api.config().animations && api.config().declareGlow) || !viewerValid(snapshot)) return false;
       if (!declareAnchor(snapshot.card)) return true;
       // This outline is separate from the live card and from GSAP. Native
@@ -1372,22 +1418,27 @@
       const filtered = cards.filter(card => displayName(card).toLowerCase().includes(query.toLowerCase()));
       fan.querySelector('.dblite-count').textContent = `${filtered.length} / ${cards.length}`;
       const scale = appearance.size / 100;
-      fan.style.transform = `scale(${scale})`; fan.style.setProperty('--dblite-fan-scale', String(scale)); fan.style.maxHeight = `${Math.max(1, innerHeight - 32) / scale}px`;
+      // View size uses CSS zoom, not transform: scale(): with the transform, card art and names were blurred at any View size
+      // other than 100 % (seen live in Chrome, 2026-11-18; likely a raster drawn at 100 % then scaled). zoom lays it out at size.
+      fan.style.removeProperty('transform'); fan.style.zoom = String(scale); fan.style.setProperty('--dblite-fan-scale', String(scale));
+      // Card size (⚙): tile 100×145 at 100 %; the Fan step, Grid column and row heights follow it (CSS --dblite-card).
+      const cardScale = appearance.cardSize / 100, tileWidth = 100 * cardScale, gridColumn = tileWidth + 10, fanStep = 52 * cardScale, fanEdge = tileWidth + 60;
+      fan.style.setProperty('--dblite-card', String(cardScale)); fan.style.maxHeight = `${Math.max(1, innerHeight - 32) / scale}px`;
       const band = api.config().adaptiveLayout && api.config().adaptiveDock && !zonePosition() && !moving?.position && window.DBLiteLayout?.band;
       // A landscape phone is wide and short: lay a fan out in at most three rows.
       const phoneRows = !grid && !sortedFan && document.documentElement.classList.contains('dbetter-phone');
       const maxWidth = phoneRows ? Math.max(1, band?.width || innerWidth - 32) / scale : Math.min(760, Math.max(1, band?.width || innerWidth - 32) / scale);
       const rowCap = appearance.perRow || Infinity;
       const fanLimit = Math.min(rowCap, phoneRows ? Math.max(15, Math.ceil(filtered.length / 3)) : appearance.perRow || 15);
-      const capacity = grid ? Math.max(1, Math.min(rowCap, Math.floor((maxWidth - 46) / 110))) : Math.max(1, Math.min(fanLimit, Math.floor((maxWidth - 160) / 52) + 1));
+      const capacity = grid ? Math.max(1, Math.min(rowCap, Math.floor((maxWidth - 46) / gridColumn))) : Math.max(1, Math.min(fanLimit, Math.floor((maxWidth - fanEdge) / fanStep) + 1));
       const columns = Math.min(Math.max(1, filtered.length), capacity);
       const available = Math.max(1, innerWidth - 32) / scale;
-      const width = viewDims ? Math.min(available, Math.max(300, viewDims.width)) : sortedFan && !grid ? maxWidth : Math.min(maxWidth, Math.max(560, grid ? columns * 110 + 46 : (Math.min(columns, phoneRows ? Math.ceil(filtered.length / 3) : columns) - 1) * 52 + 160));
+      const width = viewDims ? Math.min(available, Math.max(300, viewDims.width)) : sortedFan && !grid ? maxWidth : Math.min(maxWidth, Math.max(560, grid ? columns * gridColumn + 46 : (Math.min(columns, phoneRows ? Math.ceil(filtered.length / 3) : columns) - 1) * fanStep + fanEdge));
       fan.style.width = `${width}px`;
       fan.classList.toggle('dblite-fan-sized', !!viewDims);
       if (viewDims) fan.style.height = `${Math.min(Math.max(1, innerHeight - 32) / scale, Math.max(180, viewDims.height))}px`; else fan.style.removeProperty('height');
       if (!filtered.length) { area.append(element('p', 'dblite-empty', 'No matching cards')); positionFan(); return; }
-      const perRow = grid ? Math.max(1, Math.min(rowCap, Math.floor((width - 46) / 110))) : Math.max(1, Math.min(sortedFan ? Math.min(rowCap, 18) : fanLimit, Math.floor((width - 160) / (sortedFan ? 36 : 52)) + 1));
+      const perRow = grid ? Math.max(1, Math.min(rowCap, Math.floor((width - 46) / gridColumn))) : Math.max(1, Math.min(sortedFan ? Math.min(rowCap, 18) : fanLimit, Math.floor((width - fanEdge) / ((sortedFan ? 36 : 52) * cardScale)) + 1));
       // Sorted Grid: the same groups and order as the sorted Fan, each group starting a row.
       let rows = sortedFan && grid ? cardGroups(filtered).flatMap(group => Array.from({ length: Math.ceil(group.cards.length / perRow) }, (_, i) => group.cards.slice(i * perRow, (i + 1) * perRow))) :
         sortedFan ? sortedRows(filtered, perRow) : Array.from({ length: Math.ceil(filtered.length / perRow) }, (_, i) => filtered.slice(i * perRow, (i + 1) * perRow));
@@ -1414,9 +1465,9 @@
           row.style.setProperty('--columns', batch.length);
           row.style.setProperty('--row-index', rowIndex);
           const boundaries = sortedFan && !grid && sortLayout() !== 'continuous' ? batch.reduce((total, card, i) => total + (i > 0 && cardGroup(card) !== cardGroup(batch[i - 1]) ? 1 : 0), 0) : 0;
-          if (sortedFan && !grid) row.style.setProperty('--card-step', `${Math.min(68, Math.max(maxRows ? 12 : 36, (width - 176 - boundaries * 124) / Math.max(1, batch.length - 1 - boundaries)))}px`);
+          if (sortedFan && !grid) row.style.setProperty('--card-step', `${Math.min(68 * cardScale, Math.max((maxRows ? 12 : 36) * cardScale, (width - tileWidth - 76 - boundaries * 124 * cardScale) / Math.max(1, batch.length - 1 - boundaries)))}px`);
           // A row fuller than the width allows (Max rows): the cards overlap more.
-          else if (!grid && batch.length > 1 && (width - 160) / (batch.length - 1) < 52) row.style.setProperty('--fan-step', `${Math.max(10, (width - 160) / (batch.length - 1))}px`);
+          else if (!grid && batch.length > 1 && (width - fanEdge) / (batch.length - 1) < fanStep) row.style.setProperty('--fan-step', `${Math.max(10 * cardScale, (width - fanEdge) / (batch.length - 1))}px`);
           batch.forEach((card, index) => {
             const down = concealed(card);
             const old = previous.get(card)?.tile;
@@ -1474,23 +1525,99 @@
     function modeButtons() {
       const group = element('div', 'dblite-view-modes');
       group.setAttribute('role', 'group'); group.setAttribute('aria-label', 'Card view mode');
-      for (const mode of ['fan', 'grid', 'classic']) {
-        const item = button(mode[0].toUpperCase() + mode.slice(1), () => {
-          // Phones show only the current mode; tapping it moves to the next one.
-          const phone = document.documentElement.classList.contains('dbetter-phone');
-          if (viewMode === mode && !phone) return;
-          viewMode = viewMode === mode ? ['fan', 'grid', 'classic'][(['fan', 'grid', 'classic'].indexOf(mode) + 1) % 3] : mode;
+      const modes = ['fan', 'grid', 'classic'], title = mode => mode[0].toUpperCase() + mode.slice(1);
+      for (const mode of modes) {
+        const next = modes[(modes.indexOf(mode) + 1) % modes.length];
+        // Only the current mode shows (user, 2026-11-17: one button instead of three, as on phones);
+        // a click on it moves to the next one. The others stay in the page, hidden.
+        const item = button(title(mode), () => {
+          viewMode = viewMode === mode ? next : mode;
           try { sessionStorage.setItem('dblite-card-view', viewMode); } catch { /* Keep the in-memory choice. */ }
           closeMenu(); hideFan(); refreshFan();
         });
         item.setAttribute('aria-pressed', String(viewMode === mode));
-        if (mode === 'classic') item.title = 'Use DuelingBook’s original card list';
+        item.title = `View: ${title(mode)}. Click for ${title(next)}${next === 'classic' ? ' (DuelingBook’s original card list)' : ''}`;
+        item.setAttribute('aria-label', item.title);
         group.append(item);
       }
       return group;
     }
+    // DuelingBook's pile menu for your Deck and Extra Deck (Show, Flip Deck, Banish random ED card…) is its hover menu on
+    // the closed pile, which Spellspeed's right-click actions hide: the viewer's Actions menu lists those entries
+    // (user, 2026-11-17). DuelingBook plays them on the closed pile, so the viewer closes first.
+    const pileActionLabels = { 'Draw card': 'Draw 1 card', 'Shuffle deck': 'Shuffle', Mill: 'Mill the top card', Banish: 'Banish the top card',
+      'Banish B': 'Banish the bottom card', 'Banish FD': 'Banish the top card face-down', 'Show deck': 'Show your Deck to your opponent',
+      'Show ED': 'Show your Extra Deck to your opponent', 'Flip deck': 'Flip your Deck', 'Turn top card face-up': 'Turn the top card face-up',
+      'Banish random ED card': 'Banish a random card', 'Banish random FD ED card': 'Banish a random card face-down' };
+    // withView: the middle-click menu on a closed pile lists View too, like DuelingBook's own menu (user, 2026-11-18).
+    function pileActionEntries(zone = window.viewing, withView = false) {
+      if (!['Deck', 'Extra Deck'].includes(zone) || observing() || !player() || typeof api.pileEntries !== 'function') return [];
+      const entries = api.pileEntries(zone).filter(entry => withView || !['View deck', 'View ED'].includes(entry.data))
+        .map(entry => ({ ...entry, label: pileActionLabels[entry.data] || entry.label || entry.data }));
+      // View, then Show lead: Show is the one entry with no other way in (the Deck's Draw, Shuffle, Mill and Banish have the dock).
+      const rank = entry => /^View /.test(entry.data) ? 0 : /^Show /.test(entry.data) ? 1 : 2;
+      entries.sort((a, b) => rank(a) - rank(b));
+      if (zone === 'Deck' && entries.length) for (const [label, kind] of [['Mill X cards…', 'mill'], ['Banish X cards…', 'banish'], ['Banish X cards face-down…', 'banishFD']])
+        entries.push({ data: `dblite:${kind}`, label, run: () => batchDialog(kind) });
+      return entries;
+    }
+    // fromPile: opened by a middle click on the pile itself, with or without a viewer open.
+    function runPileAction(zone, entry, fromPile = false) {
+      closeMenu();
+      const fresh = pileActionEntries(zone, fromPile).find(item => item.data === entry.data), pile = player()?.[zones[zone]];
+      if (!fresh || !pile?.length || !nativeReady() || sequence || wizard || !fromPile && window.viewing !== zone) { api.announce('That action changed. Open Actions again.'); return; }
+      closeViewer();
+      if (fresh.run) fresh.run(); else window.cardMenuClicked?.(pile[0], fresh.data);
+    }
+    // DuelingBook's pile entries follow the field (Banquet of Millions, Link Apple…): the open viewer rechecks its
+    // Actions button about twice a second.
+    let pileActionsChecked = 0;
+    function syncPileActions() {
+      const node = (fan || classicSwitch)?.querySelector('.dblite-pile-actions');
+      if (!node || Date.now() - pileActionsChecked < 500) return;
+      pileActionsChecked = Date.now();
+      const hidden = !pileActionEntries().length; if (node.hidden !== hidden) node.hidden = hidden;
+    }
+    // The pile's Actions menu, under the viewer's Actions button (anchor) or at a middle click on the pile (point).
+    function openPileMenu(zone, anchor, point) {
+      const entries = pileActionEntries(zone, !anchor && window.viewing !== zone);
+      if (!nativeReady() || sequence || wizard || !entries.length) return false;
+      closeSettings(); closeMenu(); finishMoving(false); setPeek(false);
+      menu = isolate(element('div', 'dblite-menu dblite-pile-menu')); menu.setAttribute('role', 'menu'); menu.setAttribute('aria-label', `${zone} actions`);
+      menu.dbliteAnchor = anchor || null; menu.append(element('strong', '', zone));
+      for (const entry of entries) {
+        const item = button(entry.label, () => runPileAction(zone, entry, !anchor)); item.setAttribute('role', 'menuitem'); item.dataset.action = entry.data;
+        menu.append(item);
+      }
+      document.body.append(menu);
+      const rect = menu.getBoundingClientRect(), at = anchor ? anchor.getBoundingClientRect() : { left: point.x + 2, bottom: point.y - 4 };
+      menu.style.left = `${Math.max(8, Math.min(at.left, innerWidth - rect.width - 8))}px`;
+      menu.style.top = `${Math.max(8, Math.min(at.bottom + 6, innerHeight - rect.height - 8))}px`;
+      menu.querySelector('button')?.focus({ preventScroll: true });
+      return true;
+    }
+    // Your own Deck or Extra Deck under a middle click: its hitbox or one of its cards, outside the viewers.
+    function middleClickPile(target) {
+      if (observing() || !player() || !target?.closest || target.closest('#view,.dblite-fan,.dblite-menu,.dblite-panel')) return null;
+      const hitbox = target.closest('#deck_hidden,#extra_hidden');
+      if (hitbox) return hitbox.id === 'deck_hidden' ? 'Deck' : 'Extra Deck';
+      const node = target.closest('.card');
+      if (!node) return null;
+      for (const zone of ['Deck', 'Extra Deck']) if ((player()[zones[zone]] || []).some(card => card?.[0] === node)) return zone;
+      return null;
+    }
+    function pileActionsButton() {
+      const toggle = button('Actions ▾', () => {
+        if (menu && menu.dbliteAnchor === toggle) { closeMenu(); return; }
+        openPileMenu(window.viewing, toggle);
+      }, 'dblite-pile-actions');
+      toggle.setAttribute('aria-haspopup', 'menu');
+      toggle.title = 'More for this pile: show it to your opponent, and DuelingBook’s other pile actions';
+      toggle.hidden = !pileActionEntries().length;
+      return toggle;
+    }
     function wantsFan(zone = window.viewing) {
-      return api.config().fan && viewMode !== 'classic' && !wizard && !!(fanPassDescriptor || viewZone(zone)) && viewerValid(viewContext(), true);
+      return !ownView() && api.config().fan && viewMode !== 'classic' && !wizard && !!(fanPassDescriptor || viewZone(zone)) && viewerValid(viewContext(), true);
     }
     function hookPileMoveOrigins() {
       for (const [fn, zone, position, offset] of [
@@ -1525,7 +1652,7 @@
           if (origin && api.same(result, card) && typeof window.TweenMax?.set === 'function') window.TweenMax.set(result, origin);
           return result;
         };
-        rules.markHook(wrapped, original); hooks.set(fn, wrapped); window[fn] = wrapped;
+        rules.markHook(wrapped, original); hooks.set(fn, wrapped); Reflect.set(window, fn, wrapped);
       }
     }
     // A face-down banished card going to the hand: DuelingBook shows its front at
@@ -1543,7 +1670,7 @@
         if (down && card[0].isConnected && card.data('face_down') && typeof card.onRotate === 'function') card.onRotate();
         return result;
       };
-      rules.markHook(wrapped, original); hooks.set('toHandFromBanished', wrapped); window.toHandFromBanished = wrapped;
+      rules.markHook(wrapped, original); hooks.set('toHandFromBanished', wrapped); Reflect.set(window, 'toHandFromBanished', wrapped);
     }
     function hookViewLifecycle() {
       const view = nativeView();
@@ -1555,33 +1682,41 @@
         const original = window[name];
         if (typeof original !== 'function' || rules.hasHook(original, hooks.get(name))) continue;
         const wrapped = function (...args) {
-          if (window.DBETTERRebuilding) return original.apply(this, args);
+          if (window.DBETTERRebuilding || ownView()) return original.apply(this, args);
           api.clearPileHover();
           const zone = name === 'viewingE' ? args[0] : window.viewing;
           nativeView()?.classList.toggle('dblite-native-view', wantsFan(zone));
           try { return original.apply(this, args); }
-          finally { refreshFan(); }
+          finally { if (!document.hidden) refreshFan(); queueUpdate(); }
         };
-        rules.markHook(wrapped, original); hooks.set(name, wrapped); window[name] = wrapped;
+        rules.markHook(wrapped, original); hooks.set(name, wrapped); Reflect.set(window, name, wrapped);
       }
     }
     function refreshFan() {
       if (window.DBETTERRebuilding) return;
+      if (ownView()) {
+        targets.clear();
+        if (fan || classicSwitch) hideFan();
+        return;
+      }
       // Solo dealing views the Deck only because the server requires it; never draw the fan then.
       if (document.documentElement.classList.contains('dblite-solo-dealing')) { if (fan || classicSwitch) hideFan(); return; }
       const band = window.DBLiteLayout?.band;
       const dockStamp = [api.config().adaptiveLayout, api.config().adaptiveDock, band?.left, band?.top, band?.width, band?.height].join(':');
-      if (dockStamp !== fanDockStamp) { fanDockStamp = dockStamp; fanKey = ''; }
+      if (dockStamp !== fanDockStamp) { fanDockStamp = dockStamp; fanKey = ''; fanAnchor = null; }
       const descriptor = viewZone(), view = nativeView();
       const cards = descriptor?.cards || [];
-      const probe = [window.viewing, view?.style.display, view?.className, window.duelId, window.duel_active, window.duelist, window.replay, window.paused, window.resetting, document.hidden, typeof window.DBO_chooseZone, viewerValid(viewContext(), true), nativeReady(), !!sequence, !!panel, !!dragging, !!moving, innerWidth, innerHeight, appearance.size, window.player1?.username, api.config().fan, viewMode, sortedFan, query, !!wizard,
+      const probe = [window.viewing, view?.style.display, window.duelId, window.duel_active, window.duelist, window.replay, window.paused, window.resetting, document.hidden, typeof window.DBO_chooseZone, viewerValid(viewContext(), true), nativeReady(), !!sequence, !!panel, !!dragging, !!moving, innerWidth, innerHeight, appearance.size, window.player1?.username, api.config().fan, viewMode, sortedFan, query, !!wizard,
         ...cards.map(card => { const front = card.data('cardfront'); return [id(card), card.data('face_down'), card.data('fake_card'), card[0].isConnected, front?.data('initialized'), front?.data('name'), front?.data('card_type'), front?.data('monster_color'), front?.data('level'), front?.data('arrows'), front?.data('pendulum')].join(':'); })].join('|');
-      if (fanKey && probe === fanProbe && !dirtyFaces.size && fanContext?.player === player() && fanContext?.opponent === window.player2 && Date.now() - fanSafety < 5000) return;
+      if (fanKey && probe === fanProbe && view?.className === fanViewClass && !dirtyFaces.size && fanContext?.player === player() && fanContext?.opponent === window.player2 && Date.now() - fanSafety < 5000) return;
       fanProbe = probe; fanSafety = Date.now();
       fanPassDescriptor = descriptor; fanConcealment = new Map();
       // Batch concealment/style reads before creating or moving any fan tiles.
       for (const card of cards) fanConcealment.set(card, concealed(card, descriptor));
-      try { refreshFanNow(); } finally { fanPassDescriptor = null; fanConcealment = null; }
+      try { refreshFanNow(); } finally {
+        // The refresh owns some of the viewer's classes. Cache their final values.
+        fanViewClass = view?.className; fanPassDescriptor = null; fanConcealment = null;
+      }
     }
     // A card effect's list (Theorealize's "Opponent's Deck (Top 1 Cards)", random Extra Deck cards, partial views)
     // stays open in DuelingBook after its cards leave it, and every card menu waits until it is closed. Once the fan
@@ -1595,8 +1730,11 @@
       const view = nativeView(), zone = window.viewing;
       view?.classList.toggle('dblite-native-view', wantsFan(zone));
       view?.classList.toggle('dblite-macro-view', !!wizard);
-      if (wizard || (fanContext && !viewerValid(fanContext, true))) { targets.clear(); hideFan(); return; }
+      if (wizard) { targets.clear(); hideFan(); return; }
+      // Discard the old duel/player's tiles. The native viewer below decides whether the new context has an open list.
+      if (fanContext && !viewerValid(fanContext, true)) { targets.clear(); hideFan(); }
       const descriptor = fanPassDescriptor || viewZone(zone);
+      // Spellspeed's own duel view shows the list itself: no second copy of every card under it (it froze the page: user, 2026-11-25).
       const enabled = api.config().fan && descriptor && viewerValid(viewContext(), true) && view && getComputedStyle(view).display !== 'none';
       if (!enabled) { targets.clear(); if (fan || classicSwitch) hideFan(); return; }
       const pile = descriptor.cards;
@@ -1613,8 +1751,9 @@
         if (!classicSwitch) {
           classicSwitch = isolate(element('nav', 'dblite-classic-switch'));
           classicSwitch.setAttribute('aria-label', 'Card list display');
-          classicSwitch.append(modeButtons(), peekButton(), settingsButton()); document.body.append(classicSwitch); fanContext = viewContext();
+          classicSwitch.append(modeButtons(), pileActionsButton(), peekButton(), settingsButton()); document.body.append(classicSwitch); fanContext = viewContext();
         }
+        const actions = classicSwitch.querySelector('.dblite-pile-actions'); if (actions) actions.hidden = !pileActionEntries(zone).length;
         sizeClassicView(view);
         const rect = view.getBoundingClientRect(), switchRect = classicSwitch.getBoundingClientRect();
         classicSwitch.style.left = `${Math.max(8, Math.min(rect.left, innerWidth - switchRect.width - 8))}px`;
@@ -1652,7 +1791,7 @@
           const sort = button(`Sort (${rules.keyLabel(api.config().keys.sort)})`, toggleSort, 'dblite-sort'); sort.setAttribute('aria-pressed', 'false');
           sort.title = `Group by card type, then level/rank/Link rating and name. Press ${rules.keyLabel(api.config().keys.sort)} to toggle.`; header.append(sort);
         }
-        header.append(peekButton(), settingsButton(), button('×', closeViewer, 'dblite-close'));
+        header.append(pileActionsButton(), peekButton(), settingsButton(), button('×', closeViewer, 'dblite-close'));
         header.lastChild.setAttribute('aria-label', 'Close card fan');
         fan.append(header, element('div', 'dblite-fan-cards'), element('footer', '', `${observing() ? 'Read-only · ' : ''}${Object.hasOwn(zones, descriptor.zone) ? `${rules.keyLabel(api.config().keys.sort)}: sort Fan rows · ` : ''}${DBLiteRules.keyLabel(api.config().keys.peek)}: see through · Drag header: move · Right-click outside cards: close`));
         fan.querySelector('footer').hidden = !appearance.showHints;
@@ -1723,7 +1862,13 @@
       const publicReturn = fn === 'toHand' && source?.key === 'grave_arr' && snapshot.publicFront;
       const banishedFD = fn === 'banish' && !!card.data('face_down');
       const publicFront = (publicReturn || banishedFD) && snapshot.publicFront;
-      const cardName = banishedFD ? publicFront?.name || 'a card' : publicReturn ? publicFront.name : targetName(card, destination);
+      // A card added from the Deck (or face-down Extra Deck) is shown to both players: DuelingBook's revealAndToHand
+      // rebuilds its front from this action's data.card and previews it (user, 2026-11-18: the log said "a card").
+      // Only this payload counts, never a cached front; a discreet add carries no reveal. Live duels only: replays carry
+      // every card's data, so their adds keep following the replay's hand visibility (release-049).
+      const revealedName = !window.replay && fn === 'toHand' &&['main_arr', 'extra_arr'].includes(source?.key) && destination.key === 'hand_arr' &&
+        !data.discreet && typeof data.card?.name === 'string' && data.card.name || null;
+      const cardName = banishedFD ? publicFront?.name || 'a card' : publicReturn ? publicFront.name : revealedName || targetName(card, destination);
       const options = banishedFD || publicReturn ? { front: publicFront || null } : {};
       if (window.replay && destination.key === 'hand_arr' && ['toHand', 'drawCard'].includes(fn) && !publicReturn) {
         options.replayHand = { player: destination.player, front: historyFront(card, card.data('cardfront')?.data('name')) };
@@ -1754,17 +1899,18 @@
             const key = fn === 'reveal' ? `reveal:${data?.id}` : fn; receipts.set(key, (receipts.get(key) || 0) + 1);
           }
           receivedHistory(snapshot);
+          queueUpdate();
           return result;
         };
         wrapped.dbliteHistoryHook = true;
-        rules.markHook(wrapped, original); hooks.set(fn, wrapped); window[fn] = wrapped;
+        rules.markHook(wrapped, original); hooks.set(fn, wrapped); Reflect.set(window, fn, wrapped);
       }
     }
     function runSteps(steps, complete, validate = () => true, requiresQuickActions = 'cardMacros') {
       if (sequence || !nativeReady()) return false;
       hookReceipts();
       sequence = { ...context(), steps, index: 0, waiting: false, sent: 0, complete, validate, requiresQuickActions };
-      advance(); return true;
+      advance(); armPendingUpdate(); return true;
     }
     function advance() {
       const job = sequence; if (!job) return;
@@ -1781,6 +1927,7 @@
         }
         if (!nativeReady()) return;
         const next = job.steps[job.index];
+        if (next.ready && !next.ready()) return;
         if (!job.validate(job.index) || !next.valid()) { stop('Cards or actions changed. Stopped; completed moves are kept.'); return; }
         job.waiting = true; job.deadline = Date.now() + 15000; job.sent++;
         if (wizard) wizard.changed = true;
@@ -1923,6 +2070,7 @@
       // Accept an in-flight plan from the previous constructor script too.
       const settings = plan.settings || { handCount: 5, stackCount: plan.ids?.length ? 1 : 0, ordered: !!plan.ids?.length };
       soloPractice = { ...plan, ids: [...(plan.ids || [])], settings: { ...settings }, ...context(), stage: reset ? 'reset' : 'starting', deadline: Date.now() + 180000 };
+      armPendingUpdate();
     }
     function finishSoloPractice() {
       const { handCount, stackCount } = soloPractice.settings, stack = soloPractice.stack || [];
@@ -1950,15 +2098,30 @@
       if (!p || p.hand_arr.length < Math.min(5, p.main_arr.length + p.hand_arr.length)) return;
       if (p.all_cards_arr.every(c => api.includes(p.hand_arr, c) || api.includes(p.main_arr, c) || api.includes(p.extra_arr, c))) readSoloOpening();
     }
-    // A hand chosen in the constructor is dealt again by Reset deck already.
-    const sameHandOffered = () => !!soloOpening && soloOpening.player === player() && soloOpening.duel === window.duelId && window.solo && window.duelist && !window.replay &&
-      !(soloSession?.ids?.length && soloSession.settings?.ordered);
+    // Offered with a hand chosen in the constructor too (user, 2026-11-29: "I can only see New hand, not Same hand"); Reset deck deals
+    // that chosen hand again, so both give the same opening there.
+    const sameHandOffered = () => !!soloOpening && soloOpening.player === player() && soloOpening.duel === window.duelId && window.solo && window.duelist && !window.replay;
     function resetSameHand() {
-      if (!sameHandOffered() || !nativeReady() || soloPractice || sequence || wizard || window.resetting) return;
+      if (!sameHandOffered() || !nativeReady() || soloPractice || sequence || wizard || lineReplay || window.resetting) return;
       const { hand, stack } = soloOpening;
       closeViewer();
       startSoloPractice({ ...(soloSessionValid() ? soloSession : {}), ids: [...hand, ...stack], settings: { handCount: hand.length, stackCount: stack.length, ordered: true }, sameHand: true }, true);
     }
+    // New hand from the duel screen (a player's trial, 2026-11-27; the own view's New hand button): the same deck, a fresh shuffled
+    // hand. A Solo started from the constructor goes through its Reset deck (its ⚙ starting hand and top-deck stack applied); any other
+    // Solo through DuelingBook's own Reset (resetDeckE: "Reset game", which shuffles and deals 5). '' when it started, else why not.
+    function newSoloHand() {
+      restoreSoloSession();
+      if (!window.solo || !window.duelist || window.replay || window.tag_duel) return 'New hand is for Solo.';
+      // A Line replay waiting for DuelingBook's answer is busy too: the queue can be empty then (audit, 2026-11-28).
+      if (!nativeReady() || soloPractice || sequence || wizard || lineReplay || window.resetting) return 'Wait for the current action to finish.';
+      closeViewer();
+      if (soloSessionValid()) { startSoloPractice(soloSession, true); return ''; }
+      if (typeof window.resetDeckE !== 'function') return 'DuelingBook’s Reset is not available here.';
+      try { window.resetDeckE(); } catch (error) { console.warn('Spellspeed new hand:', error); return 'Could not reset the deck.'; }
+      return '';
+    }
+    window.DBLiteSolo = { newHand: newSoloHand, constructorSolo: () => { restoreSoloSession(); return !!soloSessionValid(); } };
     function updateSoloControls() {
       restoreSoloSession();
       const duel = document.getElementById('duel');
@@ -1984,7 +2147,12 @@
       } else { nativeSameHand?.remove(); nativeSameHand = null; }
       duel?.classList.toggle('dblite-same-hand-native', !!native);
       if (!soloSessionValid()) {
-        soloSession = null; soloSessionControls?.remove(); soloSessionControls = null; duel?.classList.toggle('dblite-constructor-solo', false); return;
+        soloSession = null;
+        if (soloSessionControls) {
+          soloSessionControls.remove(); soloSessionControls = null;
+          window.dispatchEvent(new Event('dblite-solo-controls'));
+        }
+        duel?.classList.toggle('dblite-constructor-solo', false); return;
       }
       if (!soloSessionControls && duel) {
         soloSessionControls = isolate(element('div', 'dblite-solo-session'));
@@ -2004,6 +2172,7 @@
           updateSoloControls();
         }, 'dblite-solo-back'); back.title = `Return to ${soloSession.deckName || 'the deck constructor'}`;
         soloSessionControls.append(resetRow, back); duel.append(soloSessionControls);
+        window.dispatchEvent(new Event('dblite-solo-controls'));
       }
       duel?.classList.toggle('dblite-constructor-solo', true);
       if (soloSessionControls) {
@@ -2055,7 +2224,7 @@
           try { recordLinePlay(data); } catch (error) { console.warn('Spellspeed line:', error); }
           return send.call(this, data, ...rest);
         };
-        wrapped.dbliteLineSend = true; rules.markHook(wrapped, send); window.Send = wrapped;
+        wrapped.dbliteLineSend = true; rules.markHook(wrapped, send); Reflect.set(window, 'Send', wrapped);
       }
       const respond = window.duelResponse;
       if (typeof respond === 'function' && !rules.hasHook(respond, 'dbliteLineReceipt')) {
@@ -2063,7 +2232,7 @@
           if (typeof data?.play === 'string' && data.username === player()?.username && !passiveSignalPlays.has(data.play) && lineApi()?.recordable({ ...data, action: 'Duel' })) lineAnswers++;
           return respond.call(this, data, ...rest);
         };
-        wrapped.dbliteLineReceipt = true; rules.markHook(wrapped, respond); window.duelResponse = wrapped;
+        wrapped.dbliteLineReceipt = true; rules.markHook(wrapped, respond); Reflect.set(window, 'duelResponse', wrapped);
       }
     }
     function recordLinePlay(data) {
@@ -2079,7 +2248,10 @@
       if (line.done < line.steps.length) line.steps.splice(line.done);
       if (line.steps.length >= 400) return;
       line.steps.push(s); line.done = line.steps.length; line.needsDeal = false; line.version++;
-      if (s.top) linePending = { step: s, deck: [...player().main_arr], sent: Date.now(), moved: -1, still: 0 };
+      if (s.top) {
+        linePending = { step: s, deck: [...player().main_arr], sent: Date.now(), moved: -1, still: 0 };
+        armPendingUpdate();
+      }
     }
     // A Deck-order play (Draw, Mill…): keep the cards it moved, once DuelingBook has moved them.
     function settleLineOutcome(now = false) {
@@ -2107,6 +2279,7 @@
       closeMenu(); lineMore = null;
       const reset = target < line.done || !!line.needsDeal;
       lineReplay = { target, stage: reset ? 'reset' : 'play', deadline: Date.now() + 30000 + 5000 * Math.abs(target - (reset ? 0 : line.done)), queue: [], waiting: null, openedDeck: false, skipped: 0 };
+      armPendingUpdate();
       if (reset) line.done = 0;
       renderLine();
     }
@@ -2171,7 +2344,9 @@
         }
         job.queue = result.plays;
       }
+      if (job.queue[0]?.play === 'Draw card' && !drawReady()) return;
       const message = job.queue.shift();
+      if (message.play === 'Draw card') drawnAt = Date.now();
       job.waiting = { play: message.play, before: lineAnswers, sent: Date.now() };
       window.Send(message);
     }
@@ -2244,25 +2419,75 @@
     function lineButton(label, title, action, cls = '') {
       const node = button(label, action, cls); node.title = title; node.setAttribute('aria-label', title); return node;
     }
+    // Without the Actions panel (Classic look, or Actions turned off), the Line view opens over DuelingBook's card text
+    // box and closes back to it; its toggle sits at the right end of the "Watchers" line below (user's ideas after
+    // 0.9.4, 2026-11-15: "Classic look gets the Line view"). Both are placed in the duel's own unscaled pixels.
+    let classicLine = null;
+    function classicLineHost() {
+      const duel = document.getElementById('duel'), text = document.getElementById('preview_txt'), watchers = document.getElementById('watchers');
+      // The card text box is hidden until a card is shown: its last box, else DuelingBook's spot (measured 2026-11-16).
+      const watchersBox = rules.offsetBox(watchers, duel);
+      if (!duel || !watchersBox) return null;
+      const textBox = rules.offsetBox(text, duel) || classicLine?.textBox || { left: 3, top: 300, width: 200, height: 162 };
+      if (!classicLine || classicLine.panel.parentElement !== duel) {
+        classicLine?.panel.remove();
+        const panel = isolate(element('section', 'dblite-line-classic'));
+        panel.setAttribute('aria-label', 'Combo line');
+        for (const type of ['wheel', 'contextmenu']) panel.addEventListener(type, event => event.stopPropagation());
+        const heading = element('div', 'dblite-history-heading'); heading.append(element('span', 'dblite-history-caption', 'Line'));
+        panel.append(heading); duel.append(panel);
+        classicLine = { panel, heading, at: '' };
+      }
+      classicLine.textBox = textBox;
+      const { panel } = classicLine, label = watchers.querySelector('.watchers_txt'), labelBox = rules.offsetBox(label, duel);
+      const toggleTop = labelBox ? labelBox.top + 1 : watchersBox.top + watchersBox.height - 19, toggleLeft = watchersBox.left + watchersBox.width - 50;
+      const at = [textBox.left, textBox.top, textBox.width, textBox.height, toggleLeft, toggleTop].join('|');
+      if (classicLine.at !== at) {
+        classicLine.at = at;
+        Object.assign(panel.style, { left: `${textBox.left}px`, top: `${textBox.top}px`, width: `${textBox.width}px`, height: `${textBox.height}px` });
+        panel.style.setProperty('--dblite-line-toggle-left', `${toggleLeft}px`); panel.style.setProperty('--dblite-line-toggle-top', `${toggleTop}px`);
+      }
+      const color = actorColor({ username: player()?.username });
+      if (panel.style.getPropertyValue('--dblite-target-color') !== color) panel.style.setProperty('--dblite-target-color', color);
+      return { node: panel, heading: classicLine.heading, before: null, toggleParent: duel, classic: true };
+    }
+    function lineHost() {
+      if (!lineValid()) return null;
+      if (historiesOff()) return classicLineHost();
+      const history = histories.get(player()); if (!history) return null;
+      const heading = history.node.querySelector('.dblite-history-heading');
+      return heading ? { node: history.node, heading, before: history.latest, toggleParent: heading, classic: false } : null;
+    }
     function renderLine() {
-      const history = lineValid() && !historiesOff() ? histories.get(player()) : null;
-      if (!history) {
+      const host = lineHost();
+      if (!host || !host.classic) { classicLine?.panel.remove(); classicLine = null; }
+      if (!host) {
         lineToggle?.remove(); lineBox?.remove(); lineToggle = lineBox = null; lineKey = '';
         for (const node of document.querySelectorAll('.dblite-line-open')) node.classList.toggle('dblite-line-open', false);
         return;
       }
-      const heading = history.node.querySelector('.dblite-history-heading');
-      if (!lineToggle || lineToggle.parentElement !== heading || lineBox?.parentElement !== history.node) {
+      const heading = host.heading;
+      if (!lineToggle || lineToggle.parentElement !== host.toggleParent || lineBox?.parentElement !== host.node) {
         lineToggle?.remove(); lineBox?.remove();
-        lineToggle = lineButton('Line', 'Combo line: go back to any step of this Solo game, save and share lines', () => { lineView = !lineView; lineMore = null; renderLine(); }, 'dblite-line-toggle');
-        heading.append(lineToggle);
-        lineBox = element('div', 'dblite-line'); history.node.insertBefore(lineBox, history.latest); lineKey = '';
+        lineToggle = lineButton('Line', 'Combo line: go back to any step of this Solo game, save and share lines', () => { lineView = !lineView; lineMore = null; renderLine(); }, 'dblite-line-toggle' + (host.classic ? ' dblite-line-classic-toggle' : ''));
+        if (host.classic) isolate(lineToggle);
+        host.toggleParent.append(lineToggle);
+        lineBox = element('div', 'dblite-line'); host.node.insertBefore(lineBox, host.before); lineKey = '';
       }
-      history.node.classList.toggle('dblite-line-open', lineView);
-      lineToggle.textContent = lineView ? 'Actions' : 'Line'; lineToggle.setAttribute('aria-pressed', String(lineView));
+      // Written only when they change (user, 2026-11-19: no DOM rewrites while nothing changes).
+      host.node.classList.toggle('dblite-line-open', lineView);
+      if (host.classic) {
+        if (host.node.hidden !== !lineView) host.node.hidden = !lineView;
+        const left = host.node.style.getPropertyValue('--dblite-line-toggle-left'), top = host.node.style.getPropertyValue('--dblite-line-toggle-top');
+        if (lineToggle.style.left !== left) lineToggle.style.left = left;
+        if (lineToggle.style.top !== top) lineToggle.style.top = top;
+        const text = lineView ? 'Close' : 'Line', title = lineView ? 'Close the line and show the card text again' : 'Combo line: go back to any step of this Solo game, save and share lines';
+        if (lineToggle.textContent !== text) { lineToggle.textContent = text; lineToggle.title = title; lineToggle.setAttribute('aria-label', title); }
+      } else if (lineToggle.textContent !== (lineView ? 'Actions' : 'Line')) lineToggle.textContent = lineView ? 'Actions' : 'Line';
+      if (lineToggle.getAttribute('aria-pressed') !== String(lineView)) lineToggle.setAttribute('aria-pressed', String(lineView));
       const caption = heading.querySelector('.dblite-history-caption');
-      if (caption && caption.textContent !== (lineView ? 'Line' : 'Actions')) caption.textContent = lineView ? 'Line' : 'Actions';
-      lineBox.hidden = !lineView;
+      if (!host.classic && caption && caption.textContent !== (lineView ? 'Line' : 'Actions')) caption.textContent = lineView ? 'Line' : 'Actions';
+      if (lineBox.hidden !== !lineView) lineBox.hidden = !lineView;
       if (!lineView) return;
       const key = JSON.stringify([line.version, line.done, line.steps.length, line.name, lineReplay?.stage || '', lineReplay?.target ?? -1, lineMore?.mode || '', lineMore?.version || 0, !!linePending]);
       if (key === lineKey) return;
@@ -2335,11 +2560,17 @@
       }
       return box;
     }
+    // DuelingBook silently drops a draw sent too soon after the last one (measured in Solo 2026-11-25: 300 to 500 ms
+    // always, 700 ms sometimes, 800 ms never): the Solo hand stopped after one card. Draws sent in a row are spaced.
+    const DRAW_GAP = 1000;
+    let drawnAt = 0;
+    const drawReady = () => Date.now() - drawnAt >= DRAW_GAP;
     function practiceDrawStep() {
       let card;
       return {
+        ready: drawReady,
         valid: () => owned(player().main_arr[0]) && typeof window.drawCardE === 'function',
-        send: () => { card = player().main_arr[0]; window.drawCardE(); },
+        send: () => { card = player().main_arr[0]; drawnAt = Date.now(); window.drawCardE(); },
         done: () => owned(card) && !api.includes(player().main_arr, card) && api.includes(player().hand_arr, card)
       };
     }
@@ -2368,7 +2599,7 @@
         }
         return result;
       };
-      rules.markHook(wrapped, original); hooks.set('determineHandPosition', wrapped); window.determineHandPosition = wrapped;
+      rules.markHook(wrapped, original); hooks.set('determineHandPosition', wrapped); Reflect.set(window, 'determineHandPosition', wrapped);
     }
     // Solo setup is bookkeeping, not play: run native card animations at 4x
     // while it lasts and restore the exact previous GSAP time scale after.
@@ -2391,7 +2622,7 @@
       }
       watchSoloOpening(); updateSoloControls(); updateLine();
       // The server only deals from a viewed Deck; keep that view off screen.
-      document.documentElement.classList.toggle('dblite-solo-dealing', !!soloPractice && (['view', 'select', 'dealing'].includes(soloPractice.stage) || window.viewing === 'Deck') || !!lineReplay?.openedDeck && window.viewing === 'Deck');
+      markHtml('dblite-solo-dealing', !!soloPractice && (['view', 'select', 'dealing'].includes(soloPractice.stage) || window.viewing === 'Deck') || !!lineReplay?.openedDeck && window.viewing === 'Deck');
       soloSetupClock(!!soloPractice || !!lineReplay);
       const job = soloPractice; if (!job) return;
       hookPracticeHandPosition();
@@ -2443,10 +2674,14 @@
         job.stage = 'placing';
         runSteps([...stack].reverse().map(card => practiceMoveStep(card,'hand_arr','To T Deck','main_arr')), finishSoloPractice,()=>window.solo,false);
       } else if (job.stage === 'view') {
-        document.documentElement.classList.toggle('dblite-solo-dealing', true); hideFan();
-        closePanel(); openPile('Deck'); job.stage='select';
+        markHtml('dblite-solo-dealing', true); hideFan();
+        closePanel(); openPile('Deck'); job.stage='select'; job.selectSince=Date.now();
       } else if (job.stage === 'select') {
-        if (window.viewing!=='Deck' || !p.main_arr.every(c=>c.data('cardfront')?.data('initialized'))) return;
+        if (window.viewing!=='Deck' || !p.main_arr.every(c=>c.data('cardfront')?.data('initialized'))) {
+          // Never wait silently (user, 2026-12-01: the chosen hand was put back and nothing was drawn, no message).
+          if (Date.now() - (job.selectSince || Date.now()) > 15000) { soloPractice=null; closeViewer(); stop(window.viewing!=='Deck' ? 'DuelingBook did not open the Deck list. Setup stopped; press New hand to try again.' : 'The Deck list did not finish loading. Setup stopped; press New hand to try again.'); }
+          return;
+        }
         const available=[...p.main_arr],chosen=[];
         for(const printedId of job.ids){const index=available.findIndex(c=>Number(c.data('cardfront').data('id'))===printedId);if(index<0){const same=job.sameHand;soloPractice=null;closeViewer();stop(same?'The Deck no longer holds this game’s starting hand. Setup stopped.':'The Solo deck does not match the constructor’s selected cards. Setup stopped.');return;}chosen.push(available.splice(index,1)[0]);}
         const steps=chosen.map(c=>practiceMoveStep(c,'main_arr','To hand','hand_arr'));
@@ -2565,6 +2800,7 @@
       if (kind === 'pick' || kind === 'branch') {
         if (opponentRequest || peerSeen.has(`${token}:cancel`) || peerSeen.has(`${token}:close-${kind}`)) return;
         opponentRequest = { ...context(), token, stage: kind, opponent: data.username, deadline: Math.min(Date.now(), Number(issued) * 1000) + 120000, root: null };
+        armPendingUpdate();
         return;
       }
       const prompt = wizard?.prompt;
@@ -2586,7 +2822,7 @@
         if (parsed) receivePeer(snapshot, parsed);
         return result;
       };
-      rules.markHook(wrapped, original); hooks.set('duelChatPrint', wrapped); window.duelChatPrint = wrapped;
+      rules.markHook(wrapped, original); hooks.set('duelChatPrint', wrapped); Reflect.set(window, 'duelChatPrint', wrapped);
     }
     function updateOpponentRequest() {
       const request = opponentRequest; if (!request) return;
@@ -2764,10 +3000,11 @@
         }
       }
     }
-    function shuffleCard() {
+    // deckOpen: the dock's Shuffle stays usable over an open Deck viewer, which it closes first (leaveDeckView).
+    function shuffleCard(deckOpen = false) {
       const card = player()?.main_arr?.[0];
       return api.config().quickActions && api.config().quickButtons && nativeReady() && !document.hidden && !sequence && !wizard &&
-        !window.viewing && card && owned(card) &&
+        (!window.viewing || deckOpen && window.viewing === 'Deck') && card && owned(card) &&
         !card.data('fake_card') && typeof window.cardMenuClicked === 'function' ? card : null;
     }
     function shuffleOne() {
@@ -2776,9 +3013,14 @@
       // deliberately rejects cards in a closed Deck). Use its native dispatch.
       if (card) window.cardMenuClicked(card, 'Shuffle deck');
     }
+    // DuelingBook drops a Draw sent while your Deck is open (seen 2026-11-17: "Draw card" sent, nothing drawn; an open
+    // Extra Deck does not block it), and its own Deck menu exists only with the Deck closed. The dock, reachable under an
+    // open viewer with see-through (Space), closes the Deck first.
+    function leaveDeckView() { if (window.viewing === 'Deck' && nativeReady() && !sequence && !wizard) { closeMenu(); closeViewer(); } }
+    // Written only when it changes: the toolbar's update closes the wheel on every tick (a MutationObserver saw 8 writes a second).
     function closeWheel(focus = false) {
-      if (deckWheel) deckWheel.hidden = true;
-      wheelToggle?.setAttribute('aria-expanded', 'false');
+      if (deckWheel && !deckWheel.hidden) deckWheel.hidden = true;
+      if (wheelToggle && wheelToggle.getAttribute('aria-expanded') !== 'false') wheelToggle.setAttribute('aria-expanded', 'false');
       if (focus && wheelToggle?.isConnected && !toolbar.hidden) wheelToggle.focus({ preventScroll: true });
     }
     function positionWheel() {
@@ -2789,8 +3031,8 @@
       deckWheel.style.left = left + 'px'; deckWheel.style.top = top + 'px';
     }
     function updateToolbar() {
-      const show = api.config().quickActions && api.config().quickButtons && contextValid(context());
-      if (!show) { if (toolbar) toolbar.hidden = true; closeWheel(); return; }
+      const show = api.config().quickActions && api.config().quickButtons && contextValid(context()) && !document.documentElement.classList.contains('dblite-own-on');
+      if (!show) { if (toolbar && !toolbar.hidden) toolbar.hidden = true; closeWheel(); return; }
       const deck = api.measure(document.getElementById('deck_hidden')), grave = api.measure(document.getElementById('grave_hidden'));
       if (!deck || !grave || deck.top <= grave.bottom) { if (toolbar) toolbar.hidden = true; closeWheel(); return; }
       if (!toolbar) {
@@ -2799,11 +3041,11 @@
         deckWheel.setAttribute('role', 'group'); deckWheel.setAttribute('aria-label', 'More Deck actions');
         const items = element('div', 'dblite-tools-items');
         for (const [label, kind, title] of [['Mill X', 'mill', 'Send the top X cards of your Deck to the GY'], ['Banish X', 'banish', 'Banish the top X cards of your Deck'], ['Banish X FD', 'banishFD', 'Banish X face-down']]) {
-          const action = button(label, () => { closeWheel(); batchDialog(kind); }); action.title = title; action.setAttribute('aria-label', title); items.append(action);
+          const action = button(label, () => { closeWheel(); leaveDeckView(); batchDialog(kind); }); action.title = title; action.setAttribute('aria-label', title); items.append(action);
         }
-        const shuffle = button('Shuffle', () => { closeWheel(); shuffleOne(); }, 'dblite-shuffle');
+        const shuffle = button('Shuffle', () => { closeWheel(); leaveDeckView(); shuffleOne(); }, 'dblite-shuffle');
         shuffle.title = 'Shuffle your Deck'; shuffle.setAttribute('aria-label', 'Shuffle your Deck'); items.append(shuffle);
-        const draw = button('Draw', () => { closeWheel(); if (nativeReady() && !sequence && !wizard) api.drawOne(); }, 'dblite-draw');
+        const draw = button('Draw', () => { closeWheel(); if (nativeReady() && !sequence && !wizard) { leaveDeckView(); api.drawOne(); } }, 'dblite-draw');
         draw.title = 'Draw the top card of your Deck'; draw.setAttribute('aria-label', 'Draw 1 card');
         wheelToggle = button('', () => {
           if (!nativeReady() || sequence || wizard || toolbar.hidden) return;
@@ -2820,7 +3062,7 @@
         const close = button('×', () => closeWheel(true), 'dblite-wheel-close'); close.setAttribute('aria-label', 'Close Deck actions');
         deckWheel.append(items, close); toolbar.append(wheelToggle, draw); document.body.append(toolbar, deckWheel);
       }
-      toolbar.hidden = false;
+      if (toolbar.hidden) toolbar.hidden = false;
       // Native pile hitboxes already include the board's scale and offsets.
       const scale = Math.min(deck.width / 75.5, (deck.top - grave.bottom) / 72);
       const center = deck.left + deck.width / 2 - 16 * scale, top = (grave.bottom + deck.top) / 2;
@@ -2828,8 +3070,11 @@
       // Reserve the neighbouring zone's full defense-position footprint even
       // when empty. Cards travelling between piles and transient hover menus
       // must never move or hide this dock. Busy controls remain visible/disabled.
+      // An open card list (Fan, Grid or DuelingBook's own, Classic) does not hide it either (user report,
+      // 2026-11-17: ＋ and Draw vanished when the Deck was opened, the viewer reaching the Deck's column). The dock stays
+      // drawn under the list; see-through (Space) lets clicks reach it (user, 2026-11-17).
       let gaps = [[Math.max(8, deck.left - 14.5 * scale), Math.min(viewport - 8, deck.right + 12 * scale)]];
-      for (const node of document.querySelectorAll('#duel .duel_avatar,.dblite-action-history,#duel .cout_txt,#duel .cin_txt,#duel #view,#chats>.chat,.dblite-fan,.dblite-panel')) {
+      for (const node of document.querySelectorAll('#duel .duel_avatar,.dblite-action-history,#duel .cout_txt,#duel .cin_txt,#chats>.chat,.dblite-panel')) {
         if (!api.visible(node)) continue;
         const measured = node.getBoundingClientRect(), padding = 5 * scale;
         const box = measured;
@@ -2839,29 +3084,47 @@
       }
       const gap = gaps.sort((a, b) => (b[1] - b[0]) - (a[1] - a[0]))[0];
       const width = gap && Math.min(102 * scale, gap[1] - gap[0]);
-      if (!width || width < 78 * scale || scale < .1) { toolbar.hidden = true; closeWheel(); return; }
-      toolbar.style.width = '102px';
-      toolbar.style.left = `${Math.max(gap[0] + width / 2, Math.min(center, gap[1] - width / 2))}px`;
-      toolbar.style.top = `${top}px`;
-      toolbar.style.transform = `translate(-50%, -50%) scale(${width / 102})`;
+      if (!width || width < 78 * scale || scale < .1) { if (!toolbar.hidden) toolbar.hidden = true; closeWheel(); return; }
+      const style = {
+        width: '102px', left: `${Math.max(gap[0] + width / 2, Math.min(center, gap[1] - width / 2))}px`,
+        top: `${top}px`, transform: `translate(-50%, -50%) scale(${width / 102})`,
+      };
+      for (const [key, value] of Object.entries(style)) if (toolbar.style[key] !== value) toolbar.style[key] = value;
       const blocked = !nativeReady() || !!sequence || !!wizard;
       if (blocked) closeWheel();
       [...toolbar.querySelectorAll('button'), ...deckWheel.querySelectorAll('.dblite-tools-items button')].forEach(node => {
         const disabled = blocked || (node.classList.contains('dblite-draw') && !api.canDraw()) ||
-          (node.classList.contains('dblite-shuffle') && !shuffleCard());
+          (node.classList.contains('dblite-shuffle') && !shuffleCard(true));
         if (node.disabled !== disabled) node.disabled = disabled;
       });
+      // DuelingBook's own viewer (#view, z-index 15) sits in the page's root layer: drop just under it while it is open.
+      toolbar.classList.toggle('dblite-tools-under', !!classicSwitch && api.visible(nativeView()));
       positionWheel();
     }
-    let settingsStamp = '';
+    let settingsStamp = '', hadDuel = false, pendingUpdate = null;
+    const duelScreen = () => {
+      const label = window.currentLabel;
+      return label ? /^(duel_start|rps_start|tp_start|siding)/.test(label) : api.visible(document.getElementById('duel'));
+    };
+    const hasPendingUpdate = () => !!(sequence || wizard || soloPractice || lineReplay || linePending || opponentRequest);
+    function armPendingUpdate() {
+      if (pendingUpdate !== null || document.hidden || !hasPendingUpdate()) return;
+      pendingUpdate = setTimeout(() => {
+        pendingUpdate = null;
+        if (window.document && hasPendingUpdate()) queueUpdate();
+      }, 150);
+    }
     function update() {
-      if (window.DBETTERRebuilding) return;
+      if (window.DBETTERRebuilding || document.hidden) return;
+      const onDuel = duelScreen();
+      if (!onDuel && !hadDuel && !hasPendingUpdate()) return;
+      hadDuel = onDuel;
       const preferences = JSON.stringify(api.config().keys);
       if (preferences !== settingsStamp) { settingsStamp = preferences; hideFan(); closeSettings(); }
       if (!api.config().shortcuts || !api.config().peekKey) setPeek(false);
       api.duelTools?.update();
       clearTileMotions();
-      hookViewLifecycle(); hookPileMoveOrigins(); hookBanishedToHand(); hookReceipts(); refreshFan(); refreshTargets(); refreshNotices(); refreshReplayHands(); flushHistory(); refreshDeclarations(); updateToolbar(); updateWizard(); updateOpponentRequest();
+      hookViewLifecycle(); hookPileMoveOrigins(); hookBanishedToHand(); hookReceipts(); refreshFan(); syncPileActions(); refreshTargets(); refreshNotices(); refreshReplayHands(); flushHistory(); refreshDeclarations(); updateToolbar(); updateWizard(); updateOpponentRequest();
       if (sequence) advance();
       refreshHandReveal(); markKeptRevealed();
       const showHand = document.getElementById('show_hand_btn');
@@ -2872,10 +3135,14 @@
       }
       updateSoloPractice();
       if (((!api.config().quickActions || !api.config()[sequence?.requiresQuickActions || (wizard ? 'cardMacros' : panel?.dataset.quickSetting || 'quickButtons')]) && sequence?.requiresQuickActions !== false && !soloPractice || !contextValid(context())) && (sequence || wizard || panel)) cancelAll();
-      // The Show hand choice is no card menu: it stays open whatever Right-click actions is set to.
-      const handChoice = !!menu?.classList.contains('dblite-hand-choice');
+      // The Show hand choice and the viewer's Actions menu are no card menus: they stay open whatever Right-click actions is set to.
+      const handChoice = !!menu?.classList.contains('dblite-hand-choice') || !!menu?.classList.contains('dblite-pile-menu');
       if (menu && (!nativeReady() || !handChoice && (!api.config().contextMenu && !hoverMenuOpen() || api.config().contextMenu && hoverMenuOpen()))) closeMenu();
       viewerDuringZonePick();
+      if (!onDuel) {
+        viewObserver.disconnect(); faceObserver.disconnect(); watchedView = null; observedView = null;
+      }
+      armPendingUpdate();
     }
     document.addEventListener('contextmenu', event => { if (rules.skipInput(event)) return;
       // The duel log and the action history sit beside the viewer (in replays it covers the board): there, a
@@ -2939,6 +3206,13 @@
         event.preventDefault(); event.stopImmediatePropagation();
         return;
       }
+      // A middle click on your Deck or Extra Deck opens its actions there (user, 2026-11-18): right-click is taken by the
+      // card actions and DuelingBook's hover menu is off, so Draw, Shuffle, Show and the rest get a direct way in.
+      // Prevented so Chrome does not start auto-scrolling and DuelingBook does not see the press.
+      if (event.button === 1) {
+        const zone = middleClickPile(event.target);
+        if (zone) { event.preventDefault(); event.stopImmediatePropagation(); openPileMenu(zone, null, { x: event.clientX, y: event.clientY }); return; }
+      }
       if (event.button === 0 && fan && !dragging && !peeking && event.target.closest?.('.dblite-fan-header') &&
           !event.target.closest('input,textarea,select,a,button:not(.dblite-move)')) {
         event.preventDefault(); event.stopImmediatePropagation(); closeMenu();
@@ -2999,18 +3273,37 @@
     window.addEventListener('blur', () => { closeWheel(); finishMoving(false); closeSettings(); setPeek(false); spaceCaptured = false; sortCaptured = false; closeMenu(); if (!wizard && (sequence || soloPractice)) cancelAll(); });
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) { finishMoving(false); closeSettings(); setPeek(false); spaceCaptured = false; sortCaptured = false; if (sequence || wizard || soloPractice) cancelAll(); }
+      else queueUpdate();
     });
-    let resizeFrame = null;
-    window.addEventListener('resize', () => {
-      // Bounds and native coordinate controls must be valid during resize handlers.
-      finishMoving(false); fanKey = ''; closeMenu(); refreshFan(); positionSettings(); updateToolbar(); positionNotices();
-      if (resizeFrame !== null) return;
-      resizeFrame = requestAnimationFrame(() => {
-        resizeFrame = null; if (!window.document) return;
-        finishMoving(false); fanKey = ''; closeMenu(); refreshFan(); positionSettings(); updateToolbar(); positionNotices();
+    let updateFrame = null, layoutPending = false, resizePending = false, refreshPending = false;
+    function queueUpdate(full = true) {
+      if (!window.document || document.hidden || window.DBETTERRebuilding || !(duelScreen() || hadDuel || hasPendingUpdate())) return;
+      refreshPending ||= full;
+      if (updateFrame !== null) return;
+      updateFrame = requestAnimationFrame(() => {
+        updateFrame = null;
+        const layout = layoutPending || resizePending, resized = resizePending, refresh = refreshPending;
+        layoutPending = resizePending = refreshPending = false;
+        if (!window.document || document.hidden || window.DBETTERRebuilding) return;
+        // A receipt or scroll can have queued this frame before the stage resize.
+        if (layout) api.flushLayout?.();
+        if (resized) { fanKey = ''; fanAnchor = null; closeMenu(); }
+        if (refresh) update();
+        else { if (layout) refreshFan(); updateToolbar(); positionNotices(); }
+        if (layout) positionSettings();
       });
+    }
+    function queueLayout() {
+      if (document.hidden || window.DBETTERRebuilding || !(duelScreen() || hadDuel)) return;
+      layoutPending = true; queueUpdate(false);
+    }
+    window.addEventListener('resize', () => {
+      if (document.hidden || !(duelScreen() || hadDuel)) return;
+      // Stop an in-progress move before it can read the old coordinate space.
+      if (moving) finishMoving(false);
+      resizePending = true; queueUpdate(false);
     });
-    window.addEventListener('scroll', () => { updateToolbar(); positionNotices(); }, true);
+    window.addEventListener('scroll', () => queueUpdate(false), true);
     // A preload records plays ahead and comes back to the viewed position (rewind.js, preload): what those plays told the
     // field signals (Declared · …) is put back when it ends, or the viewer saw a later declaration (2026-11-09).
     let preloadSignals = null;
@@ -3050,10 +3343,9 @@
       if (tapeFrame) return;
       tapeFrame = requestAnimationFrame(() => { tapeFrame = 0; fanProbe = ''; fanKey = ''; renderHistoryTape(); });
     });
-    setInterval(update, 150);
     const style = element('style'); style.textContent = css; document.head.append(style);
     const appearanceStyle = element('style'); document.head.append(appearanceStyle); updateAppearance();
-    return { update, targetReceived, prepareDeclare, declareReceived, flushHistory, cardFor: node => { const tile = node.closest?.('.dblite-fan-card'); return tile && proxies.get(tile); },
+    return { update, queueUpdate, queueLayout, targetReceived, prepareDeclare, declareReceived, declareTile, flushHistory, cardFor: node => { const tile = node.closest?.('.dblite-fan-card'); return tile && proxies.get(tile); },
       openPile: zone => {
         if (!zones[zone] || !nativeReady() || sequence || wizard || panel || moving || settingsPanel || opponentRequest ||
             (window.viewing && !zones[window.viewing])) return false;
@@ -3096,8 +3388,13 @@
     .dblite-view-settings label{display:block;margin-top:18px}.dblite-view-settings output{color:var(--ssp-text);font-variant-numeric:tabular-nums}.dblite-view-settings input[type="range"]{display:block;box-sizing:border-box;width:100%;margin:12px 0 0;accent-color:var(--ssp-accent);cursor:pointer}.dblite-view-settings p{color:var(--ssp-text);font-size:12px;margin:16px 0}.dblite-view-settings :focus-visible,.dblite-settings-toggle:focus-visible{outline:2px solid var(--ssp-accent);outline-offset:3px}
     .dblite-view-settings .dblite-helper-setting{display:flex;align-items:center;gap:9px;cursor:pointer}.dblite-helper-setting input[type="checkbox"]{width:16px;height:16px;margin:0;accent-color:var(--ssp-accent);cursor:pointer}
     .dblite-fan input,.dblite-panel input,.dblite-panel select{font:inherit;min-width:0;border:1px solid var(--ssp-line);border-radius:7px;background:var(--ssp-input);color:var(--ssp-text);padding:8px}
-    .dblite-fan{position:fixed;z-index:2147483001;display:flex;flex-direction:column;max-height:calc(100vh - 32px);width:min(760px,calc(100vw - 32px));transform-origin:top left;pointer-events:none;border:1px solid var(--ssp-line);border-radius:16px;background:color-mix(in srgb,var(--ssp-panel) calc(var(--dblite-window-opacity,.68) * 100%),transparent);box-shadow:0 14px 35px #0006;filter:drop-shadow(0 15px 28px #0009);transition:opacity var(--dblite-motion-fast) ease-out}
+    .dblite-fan{--dblite-tile-w:calc(100px * var(--dblite-card,1));--dblite-tile-h:calc(145px * var(--dblite-card,1));position:fixed;z-index:2147483001;display:flex;flex-direction:column;max-height:calc(100vh - 32px);width:min(760px,calc(100vw - 32px));transform-origin:top left;pointer-events:none;border:1px solid var(--ssp-line);border-radius:16px;background:color-mix(in srgb,var(--ssp-panel) calc(var(--dblite-window-opacity,.68) * 100%),transparent);box-shadow:0 14px 35px #0006;transition:opacity var(--dblite-motion-fast) ease-out}
     .dblite-fan.dblite-view-peek{background:transparent;border-color:transparent;box-shadow:none}
+    /* Each card and its face draw on their own layer, and the viewer has no filter: a filter over the whole viewer
+       made Chrome redraw every card whenever one was hovered, and those redraws landed a pixel off, so the cards
+       crept while the mouse moved (player's recording, 2026-11-23; headless check: an unhovered row changed on 91 of
+       247 mouse steps, 14 after, all under 3 colour levels). */
+    .dblite-fan-card,.dblite-fan-face{will-change:transform}
     .dblite-fan-header{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:8px;margin:0 auto 14px;padding:9px 12px;width:fit-content;max-width:100%;flex-shrink:0;background:var(--ssp-panel);border:1px solid var(--ssp-line);border-radius:12px;pointer-events:auto;box-shadow:0 5px 16px #0005;cursor:grab;user-select:none}
     .dblite-fan .dblite-move{cursor:grab;padding:5px 7px;font-size:18px;line-height:1}.dblite-view-moving,.dblite-view-moving .dblite-fan-header,.dblite-view-moving .dblite-move{cursor:grabbing}
     .dblite-fan-header strong{white-space:nowrap}.dblite-count{font-size:11px;color:var(--ssp-muted);white-space:nowrap}.dblite-fan-header input{width:190px;flex:1 1 0;min-width:90px;max-width:190px}
@@ -3110,43 +3407,50 @@
     .dblite-fan-resize[data-edge=se]{right:0;bottom:0;width:14px;height:14px;cursor:nwse-resize;background:linear-gradient(135deg,transparent 55%,var(--ssp-panel) 56%,var(--ssp-panel) 64%,transparent 65%,transparent 75%,var(--ssp-panel) 76%,var(--ssp-panel) 84%,transparent 85%);border-bottom-right-radius:14px}
     .dblite-fan.dblite-fan-sized .dblite-fan-cards{max-height:none;flex:1 1 auto}
     .dblite-fan-cards{min-height:0;max-height:55vh;overflow-y:auto;overflow-x:hidden;padding:22px 18px 30px;pointer-events:auto;scrollbar-width:thin;scrollbar-color:var(--ssp-line) var(--ssp-line)}
-    .dblite-fan-row{display:flex;justify-content:center;align-items:flex-start;padding:4px 10px 0;position:relative;height:194px;min-height:194px;box-sizing:border-box}
+    .dblite-fan-row{display:flex;justify-content:center;align-items:flex-start;padding:4px 10px 0;position:relative;height:calc(var(--dblite-tile-h) + 49px);min-height:calc(var(--dblite-tile-h) + 49px);box-sizing:border-box}
     .dblite-sorted{max-height:none;padding-top:18px;padding-bottom:16px}
     .dblite-grid-sorted .dblite-fan-row.dblite-group-start{margin-top:8px;padding-top:8px;border-top:1px solid var(--ssp-line)}
     .dblite-sorted .dblite-fan-row{padding-top:0;z-index:var(--row-index)}
-    .dblite-sorted .dblite-fan-row{height:178px;min-height:178px}
-    .dblite-sorted .dblite-category-start{margin-left:calc(124px - var(--card-step))}
+    .dblite-sorted .dblite-fan-row{height:calc(var(--dblite-tile-h) + 33px);min-height:calc(var(--dblite-tile-h) + 33px)}
+    .dblite-sorted .dblite-category-start{margin-left:calc(124px * var(--dblite-card,1) - var(--card-step))}
     .dblite-sorted .dblite-fan-row:has(.dblite-fan-card:hover),.dblite-sorted .dblite-fan-row:focus-within{z-index:101}
     .dblite-sorted .dblite-fan-row:has(.dblite-targeted,.dblite-declaring){z-index:102}
     .dblite-fan-card.dblite-declaring{z-index:103}
-    .dblite-sorted .dblite-fan-card{margin-right:calc(var(--card-step) - 100px);transition:none}
-    .dblite-fan-row[style*="--fan-step"]>.dblite-fan-card{margin-right:calc(var(--fan-step) - 100px)}
+    .dblite-sorted .dblite-fan-card{margin-right:calc(var(--card-step) - var(--dblite-tile-w));transition:none}
+    .dblite-fan-row[style*="--fan-step"]>.dblite-fan-card{margin-right:calc(var(--fan-step) - var(--dblite-tile-w))}
     .dblite-sorted .dblite-fan-card:last-child{margin-right:0}
     .dblite-view-settings select{display:block;width:100%;margin-top:8px;padding:7px 9px;border:1px solid var(--ssp-line);border-radius:7px;background:var(--ssp-input);color:var(--ssp-text);font:inherit}
     .dblite-view-settings .dblite-layout-help{margin:8px 0 0}
     .dblite-fan .dblite-sort[aria-pressed="true"]{background:var(--ssp-accent);color:var(--ssp-on-accent);border-color:var(--ssp-accent)}.dblite-fan .dblite-sort[hidden]{display:none}
-    .dblite-fan-card{position:relative;flex:0 1 100px;min-width:0;width:100px;margin-right:-48px;transform:translateY(var(--arc)) rotate(var(--angle));transform-origin:50% 100%;z-index:var(--index);cursor:grab;outline-offset:5px;transition:transform 100ms ease-out,opacity 100ms ease-out}
+    .dblite-fan-card{position:relative;flex:0 1 var(--dblite-tile-w);min-width:0;width:var(--dblite-tile-w);margin-right:calc(-48px * var(--dblite-card,1));transform:translateY(var(--arc)) rotate(var(--angle));transform-origin:50% 100%;z-index:var(--index);cursor:grab;outline-offset:5px;transition:transform 100ms ease-out,opacity 100ms ease-out}
     .dblite-observer .dblite-fan-card{cursor:default}
-    .dblite-fan-card:last-child{margin-right:0}.dblite-fan-card:hover,.dblite-fan-card:focus-visible{z-index:99!important;transform:translateY(-12px) rotate(0) scale(1.06);filter:drop-shadow(0 6px 10px #0008)}
+    .dblite-fan-card:last-child{margin-right:0}.dblite-fan-card:hover,.dblite-fan-card:focus-visible{z-index:99!important;filter:drop-shadow(0 6px 10px #0008)}
+    /* Only the face (and its name) rises; the tile, the box the pointer hovers, stays put. Raising the tile itself left the
+       pointer under the card behind it near the bottom edge, so every mouse move swapped the hovered card (player's
+       report, 2026-11-22: cards redrawing and shifting while the mouse moved). The face has no pointer events. */
+    .dblite-fan-card:is(:hover,:focus-visible)>:is(.dblite-fan-face,.dblite-fan-name){transform:translateY(-12px) rotate(calc(-1 * var(--angle,0deg))) scale(1.06)}
+    html.dblite-calm .dblite-fan-card{transition:none}html.dblite-calm .dblite-fan-card:is(:hover,:focus-visible){transform:translateY(var(--arc)) rotate(var(--angle))}
+    html.dblite-calm .dblite-fan-card>:is(.dblite-fan-face,.dblite-fan-name){transition:none}html.dblite-calm .dblite-fan-card:is(:hover,:focus-visible)>:is(.dblite-fan-face,.dblite-fan-name){transform:none}
     .dblite-fan-card.dblite-targeted{z-index:100!important}
-    .dblite-target-ring{position:absolute;left:-5px;top:-5px;width:112px;height:157px;box-sizing:border-box;border:3px solid var(--dblite-target-color);border-radius:9px;box-shadow:0 0 0 2px var(--ssp-line),0 0 14px var(--dblite-target-color);pointer-events:none;animation:dblite-target-pulse .6s ease-in-out 2}
+    .dblite-target-ring{position:absolute;left:-5px;top:-5px;width:calc(var(--dblite-tile-w) + 12px);height:calc(var(--dblite-tile-h) + 12px);box-sizing:border-box;border:3px solid var(--dblite-target-color);border-radius:9px;box-shadow:0 0 0 2px var(--ssp-line),0 0 14px var(--dblite-target-color);pointer-events:none;animation:dblite-target-pulse .6s ease-in-out 2}
     .dblite-target-label{position:absolute;left:50%;top:-24px;transform:translateX(-50%);padding:3px 7px;border-radius:5px;background:var(--ssp-panel);color:var(--dblite-target-color);font:bold 11px/1.2 system-ui;white-space:nowrap}
     @keyframes dblite-target-pulse{0%,100%{opacity:1}50%{opacity:.7}}
-    .dblite-fan-face{width:100px;height:145px;position:relative;background:var(--ssp-panel);border:1px solid var(--ssp-line);border-radius:5px;overflow:hidden;pointer-events:none}
+    .dblite-fan-face{transform-origin:50% 100%;transition:transform 100ms ease-out;width:var(--dblite-tile-w);height:var(--dblite-tile-h);position:relative;background:var(--ssp-panel);border:1px solid var(--ssp-line);border-radius:5px;overflow:hidden;pointer-events:none}
     .dblite-fan-face:empty{visibility:hidden}
-    .dblite-fan-face>.card{display:block!important;position:absolute!important;width:400px!important;height:580px!important;left:0!important;top:0!important;transform:scale(.25)!important;transform-origin:top left!important;opacity:1!important;visibility:visible!important;pointer-events:none!important}
+    .dblite-fan-face>.card{display:block!important;position:absolute!important;width:400px!important;height:580px!important;left:0!important;top:0!important;transform:scale(calc(.25 * var(--dblite-card,1)))!important;transform-origin:top left!important;opacity:1!important;visibility:visible!important;pointer-events:none!important}
     /* Native absolute positioning is scoped to #content. The fan lives on the
        body, so give only its cloned card layers that same layout context. */
     .dblite-fan-face>.card :is(div,span,img,input,select,textarea,svg){position:absolute;box-sizing:content-box}
     .dblite-fan-face>.card>.content{left:0!important;top:0!important;width:400px!important;height:580px!important;transform:none!important;transform-origin:top left!important}
     .dblite-fan-face>.card>.content>.white{display:none!important}
     .dblite-fan-face>.card.face_down .cardfront{clip-path:polygon(0% 100%,0% 0%,100% 0%,100% 0%);display:block!important}
-    .dblite-fan-face *{pointer-events:none!important}.dblite-fan-name{display:none;position:absolute;left:0;right:0;top:148px;background:var(--ssp-panel);border:1px solid var(--ssp-line);border-radius:5px;padding:4px;font-size:10px;text-align:center;max-height:32px;overflow:hidden;pointer-events:none}
+    .dblite-fan-face *{pointer-events:none!important}.dblite-fan-name{display:none;transform-origin:50% -3px;transition:transform 100ms ease-out;position:absolute;left:0;right:0;top:calc(var(--dblite-tile-h) + 3px);background:var(--ssp-panel);border:1px solid var(--ssp-line);border-radius:5px;padding:4px;font-size:10px;text-align:center;max-height:32px;overflow:hidden;pointer-events:none}
     .dblite-fan-card:hover .dblite-fan-name,.dblite-fan-card:focus-visible .dblite-fan-name{display:block}
-    .dblite-grid .dblite-fan-row{gap:10px;padding-bottom:16px;min-height:178px}.dblite-grid .dblite-fan-card{flex:0 0 100px;margin:0}.dblite-grid .dblite-fan-name{display:block}
+    .dblite-grid .dblite-fan-row{gap:10px;padding-bottom:16px;min-height:calc(var(--dblite-tile-h) + 33px)}.dblite-grid .dblite-fan-card{flex:0 0 var(--dblite-tile-w);margin:0}.dblite-grid .dblite-fan-name{display:block}
     .dblite-fan footer{margin:0 auto;width:fit-content;flex-shrink:0;border-radius:8px;background:var(--ssp-panel);padding:6px 12px;font-size:11px;color:var(--ssp-text);text-align:center}
     .dblite-fan footer[hidden]{display:none!important}
     .dblite-peek-toggle{display:inline-flex;align-items:center;justify-content:center;padding:4px 6px}.dblite-peek-toggle svg{width:18px;height:18px}
+    .dblite-view-modes button[aria-pressed="false"],.dblite-pile-actions[hidden]{display:none}.dblite-view-modes button[aria-pressed="true"]::after{content:" ▸";opacity:.7}
     #show_hand_btn.dblite-hand-kept{outline:2px solid var(--ssp-accent,#58c4dc);outline-offset:1px}
     .card.dblite-kept-revealed>.content::before{content:"";position:absolute;left:30px;top:96px;z-index:5;width:72px;height:46px;pointer-events:none;opacity:.8;border-radius:23px;background:#000a url("data:image/svg+xml,%3Csvg xmlns='http%3A//www.w3.org/2000/svg' viewBox='0 0 24 16'%3E%3Cpath d='M1 8s4-6.5 11-6.5S23 8 23 8s-4 6.5-11 6.5S1 8 1 8z' fill='none' stroke='%23fff' stroke-width='1.8'/%3E%3Ccircle cx='12' cy='8' r='3.2' fill='%23fff'/%3E%3C/svg%3E") center/62% no-repeat}
     .dblite-view-peek{opacity:.08!important;pointer-events:none!important;filter:none!important}.dblite-view-peek *{pointer-events:none!important}
@@ -3162,6 +3466,7 @@
     .dblite-menu button.dblite-card-effect:hover,.dblite-menu button.dblite-card-effect:focus-visible{background:var(--ssp-panel-2);border-color:var(--ssp-line)}
     .dblite-tools{position:fixed;z-index:2147483000;width:102px;height:60px;display:flex;align-items:center;gap:8px;transform-origin:center}
     .dblite-tools *{position:static}
+    .dblite-tools.dblite-tools-under{z-index:14}
     .dblite-tools[hidden],.dblite-deck-wheel[hidden]{display:none!important}
     .dblite-tools .dblite-draw{display:flex;align-items:center;justify-content:center;flex:0 0 60px;width:60px;height:60px;padding:0;border-radius:10px;font-size:16px;line-height:20px;background:var(--ssp-panel);color:var(--ssp-text);border-color:var(--ssp-line);font-weight:700;box-shadow:0 3px 9px #0004}
     .dblite-tools .dblite-draw:hover{background:var(--ssp-panel-2);border-color:var(--ssp-line)}
@@ -3242,7 +3547,7 @@
     html:where(:not(.dblite-dbuddy-theme)) #duel.dblite-duel-layout :is(#turn,#start_turn,#end_turn)>span{text-shadow:0 1px 2px #0008}
     .dblite-action-history{position:absolute;z-index:3;box-sizing:border-box;display:flex;flex-direction:column;overflow:hidden;border:1px solid color-mix(in srgb,var(--dblite-target-color) 54%,var(--ssp-line));border-top:3px solid var(--dblite-target-color);border-radius:9px;background:var(--ssp-panel);color:var(--ssp-text);font:12px/1.35 'Segoe UI',Arial,sans-serif;pointer-events:auto;text-align:left;box-shadow:0 3px 12px #0002}
     .dblite-action-history[hidden],.dblite-history-latest[hidden]{display:none!important}
-    .dblite-action-history *{box-sizing:border-box;position:static!important;white-space:normal}
+    :is(.dblite-action-history,.dblite-line-classic) *{box-sizing:border-box;position:static!important;white-space:normal}
     .dblite-history-heading{display:flex;align-items:center;justify-content:space-between;gap:5px;flex:0 0 23px;padding:2px 7px;color:var(--dblite-target-color);font-size:9px;line-height:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;border-bottom:1px solid var(--ssp-line)}
     .dblite-action-history[data-player="2"] .dblite-history-heading{order:2;border-bottom:0;border-top:1px solid var(--ssp-line)}
     .dblite-history-signal{display:flex;align-items:center;justify-content:center;gap:5px;min-width:0;width:100%;font:600 11px/17px 'Segoe UI',Arial,sans-serif;text-transform:none;letter-spacing:0;color:var(--ssp-text);pointer-events:none}
@@ -3267,37 +3572,44 @@
     .dblite-history-latest{flex:0 0 auto;width:100%;border:0;border-top:1px solid var(--ssp-line);border-radius:0;padding:2px;background:var(--ssp-panel);color:var(--dblite-target-color);font:600 9px 'Segoe UI',Arial,sans-serif;cursor:pointer}
     /* Combo lines in Solo: the Line view of the player's Actions panel. */
     .dblite-action-history.dblite-line-open :is(.dblite-history-list,.dblite-history-latest){display:none!important}
-    .dblite-action-history .dblite-line-toggle{flex:0 0 auto;margin:0 0 0 auto;border:1px solid color-mix(in srgb,var(--dblite-target-color) 60%,var(--ssp-line));border-radius:4px;background:var(--ssp-panel-2);color:var(--ssp-text);padding:0 5px;font:700 8px/13px 'Segoe UI',Arial,sans-serif;letter-spacing:.06em;text-transform:uppercase;cursor:pointer;box-shadow:none;text-shadow:none}
-    .dblite-action-history .dblite-line-toggle:is(:hover,:focus-visible){border-color:var(--dblite-target-color)}
-    .dblite-action-history .dblite-line{display:flex;flex:1;min-height:0;flex-direction:column}
-    .dblite-action-history .dblite-line[hidden]{display:none!important}
-    .dblite-action-history .dblite-line-bar{display:flex;flex:0 0 auto;align-items:center;gap:3px;padding:3px 5px;border-bottom:1px solid var(--ssp-line)}
-    .dblite-action-history .dblite-line-bar button{flex:0 0 auto;min-width:20px;height:18px;margin:0;padding:0 4px;border:1px solid var(--ssp-line);border-radius:4px;background:var(--ssp-panel-2);color:var(--ssp-text);font:600 10px/16px 'Segoe UI',Arial,sans-serif;cursor:pointer;box-shadow:none;text-shadow:none}
-    .dblite-action-history :is(.dblite-line-bar,.dblite-line-menu) button:is(:hover,:focus-visible):not(:disabled){border-color:var(--dblite-target-color)}
-    .dblite-action-history :is(.dblite-line-bar,.dblite-line-menu,.dblite-line-steps) button:disabled{opacity:.4;cursor:default}
-    .dblite-action-history .dblite-line-status{flex:1;min-width:0;color:var(--ssp-muted);font:600 9px/12px 'Segoe UI',Arial,sans-serif;text-align:center;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-    .dblite-action-history .dblite-line-steps{flex:1;min-height:0;margin:0;padding:0;list-style:none;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--dblite-target-color) transparent}
-    .dblite-action-history .dblite-line-step{margin:0;padding:0}
-    .dblite-action-history .dblite-line-go{display:grid;grid-template-columns:15px minmax(0,1fr) auto;column-gap:4px;align-items:baseline;width:100%;margin:0;border:0;border-bottom:1px solid var(--ssp-line);border-radius:0;background:none;color:var(--ssp-text);padding:2px 5px 2px 2px;text-align:left;font:10px/13px 'Segoe UI',Arial,sans-serif;cursor:pointer;box-shadow:none;text-shadow:none}
-    .dblite-action-history .dblite-line-go:is(:hover,:focus-visible):not(:disabled){background:color-mix(in srgb,var(--dblite-target-color) 14%,transparent)}
-    .dblite-action-history .dblite-line-go:focus-visible{outline:1px solid var(--dblite-target-color);outline-offset:-1px}
-    .dblite-action-history .dblite-line-n{grid-row:span 2;color:var(--ssp-muted);font-size:8px;text-align:right;font-variant-numeric:tabular-nums}
-    .dblite-action-history .dblite-line-verb{color:var(--dblite-target-color);font-size:8px;font-weight:700;white-space:nowrap!important;overflow:hidden;text-overflow:ellipsis}
-    .dblite-action-history .dblite-line-detail{grid-column:3;grid-row:1;color:var(--ssp-muted);font-size:8px;white-space:nowrap!important}
-    .dblite-action-history .dblite-line-name{grid-column:2/4;font-weight:600;white-space:nowrap!important;overflow:hidden;text-overflow:ellipsis}
-    .dblite-action-history .dblite-line-step.is-ahead .dblite-line-go{opacity:.62}
-    .dblite-action-history .dblite-line-step.is-current .dblite-line-go{background:color-mix(in srgb,var(--dblite-target-color) 16%,transparent);box-shadow:inset 3px 0 var(--dblite-target-color)}
-    .dblite-action-history .dblite-line-step.is-skip .dblite-line-verb{color:var(--ssp-muted);text-decoration:line-through}
-    .dblite-action-history .dblite-line-empty{margin:0;padding:6px 7px;color:var(--ssp-muted);font-size:10px;line-height:13px}
-    .dblite-action-history .dblite-line-menu{display:flex;flex:1;min-height:0;flex-direction:column;gap:4px;padding:5px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
-    .dblite-action-history .dblite-line-menu :is(button,input,textarea){width:100%;margin:0;border:1px solid var(--ssp-line);border-radius:4px;background:var(--ssp-panel-2);color:var(--ssp-text);padding:2px 5px;font:600 10px/14px 'Segoe UI',Arial,sans-serif;text-align:left;box-shadow:none;text-shadow:none}
-    .dblite-action-history .dblite-line-menu textarea{resize:vertical;font:9px/12px Consolas,monospace;word-break:break-all}
-    .dblite-action-history .dblite-line-menu textarea[hidden]{display:none!important}
-    .dblite-action-history .dblite-line-label{margin:2px 0 0;color:var(--ssp-muted);font-size:9px;line-height:12px}
-    .dblite-action-history .dblite-line-saved{display:flex;flex-direction:column;gap:3px;margin:0;padding:0;list-style:none}
-    .dblite-action-history .dblite-line-saved li{display:flex;gap:3px;margin:0}
-    .dblite-action-history .dblite-line-saved .dblite-line-load{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap!important}
-    .dblite-action-history .dblite-line-saved .dblite-line-delete{flex:0 0 22px;width:22px;text-align:center}
+    :is(.dblite-action-history,.dblite-line-classic) .dblite-line-toggle{flex:0 0 auto;margin:0 0 0 auto;border:1px solid color-mix(in srgb,var(--dblite-target-color) 60%,var(--ssp-line));border-radius:4px;background:var(--ssp-panel-2);color:var(--ssp-text);padding:0 5px;font:700 8px/13px 'Segoe UI',Arial,sans-serif;letter-spacing:.06em;text-transform:uppercase;cursor:pointer;box-shadow:none;text-shadow:none}
+    :is(.dblite-action-history,.dblite-line-classic) .dblite-line-toggle:is(:hover,:focus-visible){border-color:var(--dblite-target-color)}
+    :is(.dblite-action-history,.dblite-line-classic) .dblite-line{display:flex;flex:1;min-height:0;flex-direction:column}
+    :is(.dblite-action-history,.dblite-line-classic) .dblite-line[hidden]{display:none!important}
+    :is(.dblite-action-history,.dblite-line-classic) .dblite-line-bar{display:flex;flex:0 0 auto;align-items:center;gap:3px;padding:3px 5px;border-bottom:1px solid var(--ssp-line)}
+    :is(.dblite-action-history,.dblite-line-classic) .dblite-line-bar button{flex:0 0 auto;min-width:20px;height:18px;margin:0;padding:0 4px;border:1px solid var(--ssp-line);border-radius:4px;background:var(--ssp-panel-2);color:var(--ssp-text);font:600 10px/16px 'Segoe UI',Arial,sans-serif;cursor:pointer;box-shadow:none;text-shadow:none}
+    :is(.dblite-action-history,.dblite-line-classic) :is(.dblite-line-bar,.dblite-line-menu) button:is(:hover,:focus-visible):not(:disabled){border-color:var(--dblite-target-color)}
+    :is(.dblite-action-history,.dblite-line-classic) :is(.dblite-line-bar,.dblite-line-menu,.dblite-line-steps) button:disabled{opacity:.4;cursor:default}
+    :is(.dblite-action-history,.dblite-line-classic) .dblite-line-status{flex:1;min-width:0;color:var(--ssp-muted);font:600 9px/12px 'Segoe UI',Arial,sans-serif;text-align:center;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    :is(.dblite-action-history,.dblite-line-classic) .dblite-line-steps{flex:1;min-height:0;margin:0;padding:0;list-style:none;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--dblite-target-color) transparent}
+    :is(.dblite-action-history,.dblite-line-classic) .dblite-line-step{margin:0;padding:0}
+    :is(.dblite-action-history,.dblite-line-classic) .dblite-line-go{display:grid;grid-template-columns:15px minmax(0,1fr) auto;column-gap:4px;align-items:baseline;width:100%;margin:0;border:0;border-bottom:1px solid var(--ssp-line);border-radius:0;background:none;color:var(--ssp-text);padding:2px 5px 2px 2px;text-align:left;font:10px/13px 'Segoe UI',Arial,sans-serif;cursor:pointer;box-shadow:none;text-shadow:none}
+    :is(.dblite-action-history,.dblite-line-classic) .dblite-line-go:is(:hover,:focus-visible):not(:disabled){background:color-mix(in srgb,var(--dblite-target-color) 14%,transparent)}
+    :is(.dblite-action-history,.dblite-line-classic) .dblite-line-go:focus-visible{outline:1px solid var(--dblite-target-color);outline-offset:-1px}
+    :is(.dblite-action-history,.dblite-line-classic) .dblite-line-n{grid-row:span 2;color:var(--ssp-muted);font-size:8px;text-align:right;font-variant-numeric:tabular-nums}
+    :is(.dblite-action-history,.dblite-line-classic) .dblite-line-verb{color:var(--dblite-target-color);font-size:8px;font-weight:700;white-space:nowrap!important;overflow:hidden;text-overflow:ellipsis}
+    :is(.dblite-action-history,.dblite-line-classic) .dblite-line-detail{grid-column:3;grid-row:1;color:var(--ssp-muted);font-size:8px;white-space:nowrap!important}
+    :is(.dblite-action-history,.dblite-line-classic) .dblite-line-name{grid-column:2/4;font-weight:600;white-space:nowrap!important;overflow:hidden;text-overflow:ellipsis}
+    :is(.dblite-action-history,.dblite-line-classic) .dblite-line-step.is-ahead .dblite-line-go{opacity:.62}
+    :is(.dblite-action-history,.dblite-line-classic) .dblite-line-step.is-current .dblite-line-go{background:color-mix(in srgb,var(--dblite-target-color) 16%,transparent);box-shadow:inset 3px 0 var(--dblite-target-color)}
+    :is(.dblite-action-history,.dblite-line-classic) .dblite-line-step.is-skip .dblite-line-verb{color:var(--ssp-muted);text-decoration:line-through}
+    :is(.dblite-action-history,.dblite-line-classic) .dblite-line-empty{margin:0;padding:6px 7px;color:var(--ssp-muted);font-size:10px;line-height:13px}
+    :is(.dblite-action-history,.dblite-line-classic) .dblite-line-menu{display:flex;flex:1;min-height:0;flex-direction:column;gap:4px;padding:5px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+    :is(.dblite-action-history,.dblite-line-classic) .dblite-line-menu :is(button,input,textarea){width:100%;margin:0;border:1px solid var(--ssp-line);border-radius:4px;background:var(--ssp-panel-2);color:var(--ssp-text);padding:2px 5px;font:600 10px/14px 'Segoe UI',Arial,sans-serif;text-align:left;box-shadow:none;text-shadow:none}
+    :is(.dblite-action-history,.dblite-line-classic) .dblite-line-menu textarea{resize:vertical;font:9px/12px Consolas,monospace;word-break:break-all}
+    :is(.dblite-action-history,.dblite-line-classic) .dblite-line-menu textarea[hidden]{display:none!important}
+    :is(.dblite-action-history,.dblite-line-classic) .dblite-line-label{margin:2px 0 0;color:var(--ssp-muted);font-size:9px;line-height:12px}
+    :is(.dblite-action-history,.dblite-line-classic) .dblite-line-saved{display:flex;flex-direction:column;gap:3px;margin:0;padding:0;list-style:none}
+    :is(.dblite-action-history,.dblite-line-classic) .dblite-line-saved li{display:flex;gap:3px;margin:0}
+    :is(.dblite-action-history,.dblite-line-classic) .dblite-line-saved .dblite-line-load{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap!important}
+    :is(.dblite-action-history,.dblite-line-classic) .dblite-line-saved .dblite-line-delete{flex:0 0 22px;width:22px;text-align:center}
+    /* Without the Actions panel (Classic look): the Line view over the card text box, its toggle on the Watchers line. */
+    #duel .dblite-line-classic{position:absolute;z-index:6;box-sizing:border-box;display:flex;flex-direction:column;overflow:hidden;border:1px solid color-mix(in srgb,var(--dblite-target-color) 54%,var(--ssp-line));border-top:3px solid var(--dblite-target-color);border-radius:6px;background:var(--ssp-panel);color:var(--ssp-text);font:12px/1.35 'Segoe UI',Arial,sans-serif;text-align:left;box-shadow:0 3px 12px #0003;pointer-events:auto}
+    #duel .dblite-line-classic[hidden]{display:none!important}
+    #duel .dblite-line-classic .dblite-history-heading{flex:0 0 auto;padding:1px 6px}
+    #duel button.dblite-line-classic-toggle{position:absolute;z-index:6;width:46px;height:16px;margin:0;padding:0;box-sizing:border-box;border:1px solid var(--ssp-line);border-radius:4px;background:var(--ssp-panel-2);color:var(--ssp-text);font:700 8px/14px 'Segoe UI',Arial,sans-serif;letter-spacing:.06em;text-transform:uppercase;cursor:pointer;box-shadow:none;text-shadow:none}
+    #duel button.dblite-line-classic-toggle:is(:hover,:focus-visible){border-color:var(--dblite-line-classic-color,var(--ssp-line-strong,var(--ssp-text)))}
+    #duel button.dblite-line-classic-toggle[aria-pressed="true"]{background:var(--ssp-panel);font-weight:800}
     #duel .dblite-history-profile{translate:var(--dblite-profile-shift) var(--dblite-profile-y,0px);scale:var(--dblite-profile-scale);transform-origin:top left!important}
     #duel.dblite-history-layout>.cout_txt{top:212px!important;height:168px!important;max-width:calc(var(--dblite-history-width) - 9px)!important;font-size:11px;line-height:1.15}
     #duel.dblite-history-layout :is(.cin_txt,.cin_txt+.textinput){top:406px!important;max-width:calc(var(--dblite-history-width) - 20px)!important;box-sizing:border-box}
@@ -3379,6 +3691,7 @@
       :root{--dblite-motion-fast:0ms;--dblite-motion-card:0ms}
       .dblite-smooth-motion :is(.dblite-menu,.dblite-panel,.dblite-view-settings,.dblite-fan-header,.dblite-classic-switch,#dblite-status),.dblite-target-ring,.dblite-target-notice{animation:none}
       .dblite-fan-card:hover,.dblite-fan-card:focus-visible{transform:translateY(var(--arc)) rotate(var(--angle))}
+      .dblite-fan-card:is(:hover,:focus-visible)>:is(.dblite-fan-face,.dblite-fan-name){transform:none}
     }
     @media(max-width:620px){.dblite-fan-header{gap:5px;padding:7px;flex-wrap:wrap;justify-content:center}.dblite-fan-header input{width:105px}.dblite-fan footer{font-size:10px}.dblite-panel{right:12px;width:calc(100vw - 24px)}}
   `;
