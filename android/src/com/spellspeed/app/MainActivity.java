@@ -599,6 +599,14 @@ public class MainActivity extends Activity {
 
   @Override public void onBackPressed() {
     if (settings != null && settings.getVisibility() == View.VISIBLE) { hideSettings(); return; }
+    // The page first (phone QA 2026-12-02): Spellspeed's Customize panel, or its sub-page, closes on Back ("spellspeed-back",
+    // appearance.js / screen-settings.js); only when nothing took it does Back go on as before.
+    game.evaluateJavascript("(function(){try{var e=new Event('spellspeed-back',{cancelable:true});window.dispatchEvent(e);return e.defaultPrevented;}catch(x){return false;}})()", new android.webkit.ValueCallback<String>() {
+      @Override public void onReceiveValue(String value) { if (!"true".equals(value)) pageBack(); }
+    });
+  }
+
+  void pageBack() {
     // From a replay, a deck or any page but the main one, Back leads to DuelingBook's main page, as the ⌂ button does,
     // but never straight out of a duel (a Solo started from a deck page).
     String url = game.getUrl();

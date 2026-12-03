@@ -842,6 +842,25 @@ html.dblite-own-on.dblite-own-under:has(.dblite-own[data-sp-field][data-layout=d
   .dblite-appearance .acts{display:flex;flex-wrap:wrap;gap:4px 10px;padding:6px 0 2px}.dblite-appearance .acts .play{padding:2px 0;color:var(--la)}.dblite-appearance .acts .play:hover{text-decoration:underline}
 /* Customize (2026-11-29): a fixed quick block, six folds with their value on the right, More inside a fold, each row's hint under it. */
 .dblite-appearance .sp-quick{padding:0 14px 6px;border-bottom:1px solid var(--ll);container-type:inline-size}
+/* Close always in reach (phone QA 2026-12-02: in the app's landscape the quick block filled the panel, the folds got no height and the
+   foot was cut off): the panel scrolls when its blocks do not fit, the foot stays pinned, the folds keep some room; on a short screen
+   the screens block, the quick block and the folds scroll as one. */
+.dblite-look-editor.dblite-appearance{overflow:hidden auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+.dblite-appearance>.body{min-height:min(120px,40%)}
+.dblite-appearance>.foot{position:sticky;bottom:0;z-index:2;background:var(--lp)}
+@media (max-height:560px){.dblite-look-editor.dblite-appearance>:is(.sp-screens,.sp-quick,.body){flex:none;min-height:auto;max-height:none;overflow:visible}}
+.dblite-appearance .row>select{font:inherit!important;font-size:13px!important;max-width:60%;min-width:0;padding:2px 6px!important}
+/* A setting's "?" (appearance.js helpTip): its text floats under the row (over it near the panel's end) in the panel's own popover
+   tokens (.sp-share-box), shown on hover or keyboard focus, or by a tap on a touch screen; it never reflows the row. */
+.dblite-appearance .row:has(>.sp-setting-help){position:relative}
+.dblite-appearance .sp-setting-help{flex:none;border:0;color:var(--ld);font-size:12px}
+.dblite-appearance .sp-setting-help>summary{display:block;padding:0;cursor:help;text-align:center;border:1px solid var(--ll);border-radius:50%;width:1.35em;line-height:1.35em;font-weight:400;user-select:none;-webkit-user-select:none}
+.dblite-appearance .sp-setting-help[open]>summary,.dblite-appearance .sp-setting-help>summary:hover{border-color:var(--la);color:var(--la)}
+.dblite-appearance .sp-setting-help>summary:focus-visible{outline:2px solid var(--la);outline-offset:1px}
+.dblite-appearance .row>.sp-setting-help>.hint{position:absolute;left:0;right:0;top:calc(100% + 2px);z-index:5;min-height:0;margin:0;padding:6px 8px;background:var(--lp);border:1px solid var(--ll);border-radius:6px;box-shadow:0 8px 24px #0009;color:var(--li);font-size:12px;line-height:1.35;white-space:normal;pointer-events:none}
+.dblite-appearance .row>.sp-setting-help.up>.hint{top:auto;bottom:calc(100% + 2px)}
+.dblite-appearance .sp-scope,.dblite-appearance .row[data-effective]::after{color:var(--ld);font-size:11px}
+.dblite-appearance .row[data-effective]::after{content:attr(data-effective)}
 .dblite-appearance .sp-quick>.row{padding:3px 0}
 .dblite-appearance .row:has(>.hint){flex-wrap:wrap;row-gap:2px}.dblite-appearance .row>.hint{flex:1 0 100%;min-height:0;line-height:1.3}
 .dblite-appearance .sp-show>:is(label,.levels){flex:1 0 100%}.dblite-appearance .levels>.level svg{max-height:36px}

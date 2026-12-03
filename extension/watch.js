@@ -318,20 +318,27 @@
         effect.optionMode !== 'choose' && canRespond(effect.condition || '', source, q.user, effect)?.clause) return 'negated';
     return 'uncertain';
   }
-  // Where a Spell/Trap activation came from, as the public log shows it: 'hand', 'set' or '' (not shown). DuelingBook logs a hand
-  // activation as Activate from the Hand, or as the card put face-up (To ST) from the Hand that turn, then declared where it lies
-  // (often after a first Declare still in the hand). A card Set before (Set ST, from the hand or by an effect) was activated Set.
+  // Where a Spell/Trap activation came from, as the public log shows it: 'hand', 'set', 'flip' or '' (not shown). DuelingBook logs a
+  // hand activation as Activate from the Hand, or as the card put face-up (To ST) from the Hand that turn, then declared where it lies
+  // (often after a first Declare still in the hand). A card Set before (Set ST, from the hand or by an effect) was activated Set,
+  // whether it was turned face-up where it lies (To ST) or moved first: the card is followed back to its Set. 'flip' is a card Set
+  // from the hand and turned face-up the same turn: the log cannot distinguish a legally permitted activation from a hand activation the
+  // player misclicked as a Set (player, 2026-12-02), but the log cannot tell: ambiguous, never a confirmed hand activation.
   function activationSource(plays, i) {
     const p = plays[i];
     if (p.from === 'Hand') return 'hand';
     if (p.key == null || !/^(?:S\d|Field)$/.test(p.from)) return '';
+    let at = p.from;
     for (let j = i - 1; j >= 0; j--) {
       const q = plays[j];
       if (q.game !== p.game) return '';
-      if (q.mark || q.key !== p.key || targetPlay(q) || DECLARED.test(q.play) && q.from === p.from) continue;
-      if (q.to !== p.from) return '';
+      if (q.mark || q.key !== p.key || targetPlay(q) || DECLARED.test(q.play) && q.from === at) continue;
+      if (q.to !== at) return '';
       if (/^To ST/.test(q.play) && q.from === 'Hand') return q.turn === p.turn ? 'hand' : '';
-      return SET_ST.test(q.play) ? 'set' : '';
+      if (SET_ST.test(q.play)) return q.from === 'Hand' && q.turn === p.turn ? 'flip' : 'set';
+      // The same card moved, or turned face-up where it lies, on the Spell & Trap Zones: back to where it was Set.
+      if (/^(?:S\d|Field)$/.test(q.from)) { at = q.from; continue; }
+      return '';
     }
     return '';
   }
@@ -348,10 +355,13 @@
     return true;
   }
   // now: { turn, turnUser, game }. The clauses that still hold, each from an effect whose number is known.
-  function lingering(plays, now) {
+  // A hand sentence of a card Set from the hand and turned face-up the same turn is ambiguous (see activationSource): its row has
+  // `ambiguous: true` and is returned only with { ambiguous: true } (the sheet shows it). Everything that acts on a lock (Still
+  // open, Respond, reminders, the forecast, lockedFor) calls without it, so an ambiguous flip never silences advice as if confirmed.
+  function lingering(plays, now, { ambiguous = false } = {}) {
     const out = [], seen = new Map();
-    // One row per player, card name and clause: the strongest evidence wins (sure, then pending, then unsure), wherever it came.
-    const strength = r => r.uncertain ? r.pending ? 1 : 0 : 2;
+    // One row per player, card name and clause: the strongest evidence wins (sure, then pending, then unsure, then ambiguous), wherever it came.
+    const strength = r => r.ambiguous ? -1 : r.uncertain ? r.pending ? 1 : 0 : 2;
     const keep = row => {
       const at = seen.get(row.key);
       if (at == null) { seen.set(row.key, out.length); out.push(row); } else if (strength(row) > strength(out[at])) out[at] = row;
@@ -382,20 +392,22 @@
         const term = TERMS[c.term][1]({ n: p.turn, mine: p.turnUser === u.user });
         if (!term.duel && now.turn > term.turn) continue;
         const key = `${u.user}|${u.name}|${c.text}`;
-        let result = negation(plays, i, /the turn you activate/i.test(c.whole)), pending = false;
+        let result = negation(plays, i, /the turn you activate/i.test(c.whole)), pending = false, flip = false;
         // A hand sentence is applied when the effect resolves (KONAMI's FAQ for Dominus Purge: 処理時に適用), so a negated activation
         // or effect, or a card taken back, leaves nothing. It is sure only once a move shows that link resolved; while the link is
         // still on the chain it is pending; a chain that ended unseen leaves it unsure. Both still silence what it may bar (lockedFor).
+        // Set and turned face-up the same turn: shown as unsure with its context, but not acted on (ambiguous).
         if (c.hand && result !== 'negated') {
           const end = linkOutcome(plays, i);
-          pending = end === 'pending';
+          flip = source === 'flip';
+          pending = !flip && end === 'pending';
           result = source === 'hand' && end === 'resolved' ? '' : 'uncertain';
         }
         if (result === 'negated') continue;
-        keep({ key, user: u.user, bound: c.bound, name: u.name, n: u.n, part: u.part, tier: u.tier, uncertain: result === 'uncertain', pending, text: c.text, whole: c.whole, label: term.label, cardKey: u.key, why: u.why, fix: u.fix, record: u.record, play: i });
+        keep({ key, user: u.user, bound: c.bound, name: u.name, n: u.n, part: u.part, tier: u.tier, uncertain: result === 'uncertain', pending, ambiguous: flip, text: c.text, whole: c.whole, label: term.label, cardKey: u.key, why: flip ? 'Set from the hand and turned face-up the same turn: maybe meant from the hand' : u.why, fix: u.fix, record: u.record, play: i });
       }
     });
-    return out;
+    return ambiguous ? out : out.filter(r => !r.ambiguous);
   }
 
   // A lingering clause that bars a player's monster effects, by Attribute ("cannot activate the effects of DARK, WATER, and FIRE
@@ -412,8 +424,9 @@
     (lock === 'all' || !card.record.attribute || lock.has(String(card.record.attribute).toUpperCase()));
   const boundTo = (r, name) => r.bound === 'both' || (r.bound === 'user') === (r.user === name);
   // holds: lingering rows. Whether one of them may bar this player from activating this monster's effects: a lock pending or not
-  // seen resolving still keeps the Watcher from offering that activation (silent when unsure); it is only shown as unsure.
-  const lockedFor = (holds, name, card) => list(holds).some(r => boundTo(r, name) && lockedBy(monsterLock(r.text), card));
+  // seen resolving still keeps the Watcher from offering that activation (silent when unsure); it is only shown as unsure. An
+  // ambiguous flip (Set and turned face-up the same turn) is not a lock at all: it is shown, never acted on.
+  const lockedFor = (holds, name, card) => list(holds).some(r => !r.ambiguous && boundTo(r, name) && lockedBy(monsterLock(r.text), card));
 
   // ----- Riders: what an effect's Special Summon leaves on the monsters it brought, while they stay on the field -----
   // Read from the summon sentence after "Special Summon": "(but negate its effects)", "banish it / return them to the Extra Deck when
@@ -1618,9 +1631,9 @@
     if (plays && (!plays.length || plays.at(-1).turn === now.turn)) {
       put('chain', 'Chain', chain(plays, now).map(r => ({ key: r.key, side: sideOf(r.user), lead: String(r.link), name: r.name, chips: [chip(r)], tail: [who(sideOf(r.user)), CHAIN_STATE[r.state]].filter(Boolean).join(' · '), cardKeys: cardsOf([r.cardKey], r.name, sideOf(r.user)) })), 'as declared');
       put('turn', 'This turn', thisTurn(plays, now).sort((a, b) => (a.user !== now.turnUser) - (b.user !== now.turnUser)).map(r => ({ key: r.key, side: sideOf(r.user), name: r.name, chips: r.uses.map(u => chip(u, true)), who: who(sideOf(r.user)), cardKeys: cardsOf(r.cardKeys, r.name, sideOf(r.user)) })));
-      put('linger', 'Lingering', lingering(plays, now).map(r => {
+      put('linger', 'Lingering', lingering(plays, now, { ambiguous: true }).map(r => {
         const side = r.bound === 'both' ? 'both' : (r.bound === 'other') === (sideOf(r.user) === 'me') ? 'opp' : 'me';
-        return { key: r.key, side, name: r.name, chips: r.n == null ? [] : [chip({ ...r, tier: 'derived' })], tail: r.pending ? r.label + ' · once it resolves' : r.uncertain ? r.label + ' · uncertain' : r.label, quote: r.text, bound: who(side), title: r.whole, cardKeys: cardsOf([r.cardKey], r.name, sideOf(r.user)) };
+        return { key: r.key, side, name: r.name, chips: r.n == null ? [] : [chip({ ...r, tier: 'derived' })], tail: r.ambiguous ? r.label + ' · uncertain: Set from the hand and turned face-up the same turn, maybe meant from the hand' : r.pending ? r.label + ' · once it resolves' : r.uncertain ? r.label + ' · uncertain' : r.label, quote: r.text, bound: who(side), title: r.whole, cardKeys: cardsOf([r.cardKey], r.name, sideOf(r.user)) };
       }).concat(riders(plays, now).map(r => {
         // The side that holds the card now (a control change keeps its riders), else the side that summoned it.
         const side = ['me', 'opp'].find(x => [...list(state[x]?.monsters), ...list(state[x]?.emz), ...list(state[x]?.spells)].some(c => c?.key != null && c.key === r.cardKey)) || sideOf(r.user);
@@ -1680,9 +1693,9 @@
   const adviceKey = () => `${KEY}-advice:${root.username || ''}`;
   const advice = () => load(adviceKey(), 'off') === 'on';
   let level = LEVELS.includes(load(KEY)) ? load(KEY) : 'marks';
-  let soloSheet = false, openSoloTab = false;
+  let soloSheet = false, openSoloTab = false, soloHidden = false;
   const solo = () => !!state?.solo && !state.watching && !state.replay;
-  const hasSheet = () => level === 'sheet' || soloSheet && solo();
+  const hasSheet = () => (level === 'sheet' && !(soloHidden && solo())) || soloSheet && solo();
   let folded = new Set(String(load(`${KEY}-folded`, '')).split(',').filter(Boolean)), whole = new Set(), drawer = false;
   let seenId = null, state = null, plays = null, arrivals = new Map(), last = null, records = new Map(), said = [], fixes = new Map(), turns = new Map(), sections = [], drawn = false;
   let ui = null, view = null, style = null, logTimer = 0, seenLog = null, seenPanel = null, fixing = '', pointed = [];
@@ -1695,7 +1708,7 @@
 .od-w button:focus-visible{outline:1.5px solid var(--w-accent);outline-offset:-1.5px}
 .od-w-head{flex:none;display:flex;align-items:center;gap:8px;height:26px;border-bottom:1px solid var(--w-line);color:var(--w-dim);font-size:12px}
 .od-w-head label{display:flex;align-items:center;gap:3px;cursor:pointer}.od-w-head input{margin:0;accent-color:var(--w-accent)}
-.od-w-head b{color:var(--w-ink);font-weight:600;font-size:13px}.od-w-head span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.od-w-head b{color:var(--w-ink);font-weight:600;font-size:13px}.od-w-head .od-w-beta{flex:none;font-style:normal;font-size:9px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;line-height:1;padding:2px 4px;border:1px solid var(--w-line);border-radius:3px;color:var(--w-dim)}.od-w-head span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .od-w-advice{position:relative;flex:none;color:var(--w-accent)}
 .od-w-advice-block{flex:none}.od-w-advice-block>h3{margin:0;color:var(--w-dim);font:inherit;font-size:12px}
 .od-w-advice summary{cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;list-style:none}
@@ -1756,8 +1769,8 @@
   // ----- What it is told -----
   function sync(next) {
     try {
-      if (soloSheet && (!next?.solo || next.watching || next.replay || seenId && next.duel !== seenId.duel)) {
-        soloSheet = openSoloTab = drawer = false;
+      if ((soloSheet || soloHidden) && (!next?.solo || next.watching || next.replay || seenId && next.duel !== seenId.duel)) {
+        soloHidden = soloSheet = openSoloTab = drawer = false;
       }
       // A hidden board keeps no rows: the next board may carry no duel number to tell it apart (Solo, replays) (audit-b #2).
       if (!next) { state = null; plays = null; view = null; clearPoint(); hide(); blank(); drawn = false; return; }
@@ -1821,15 +1834,34 @@
   }
 
   // ----- Its place -----
+  // Whether the Watcher is on screen where its button opens it: the drawer of the DuelingBook look, the left column, or the log's tab.
+  function isOpen() {
+    if (!hasSheet()) return false;
+    if (!ui?.place) return level === 'sheet' && !soloHidden && !!doc.querySelector('.dblite-own[data-mode="wide"]:not([data-layout="db"])');
+    if (ui.place === 'drawer') return drawer && !ui.node.hidden;
+    if (ui.place === 'log') return !!ui.tab.closest('.od-log')?.classList.contains('od-w-tab');
+    return !ui.node.hidden;
+  }
+  let openedLog = false;
   function openSolo() {
     if (!solo() && (!root.solo || root.replay)) return;
     const board = doc.querySelector('.dblite-own');
     if (!board) return;
-    soloSheet = true;
-    if (board.dataset.layout === 'db') { setDrawer(!drawer); return; }
+    if (isOpen()) {
+      soloHidden = level === 'sheet' && ui.place !== 'log' && ui.place !== 'drawer';
+      soloSheet = openSoloTab = false;
+      if (ui.place === 'drawer') { setDrawer(false); return; }
+      ui.tab.closest('.od-log')?.classList.remove('od-w-tab');
+      if (openedLog) { board.classList.remove('log-open'); openedLog = false; }
+      refresh();
+      own()?.redraw?.(true);
+      return;
+    }
+    soloHidden = false; soloSheet = true;
+    if (board.dataset.layout === 'db') { setDrawer(true); return; }
     if (board.dataset.mode !== 'wide') {
       openSoloTab = true;
-      if (board.dataset.mode === 'phone') board.classList.add('log-open');
+      if (board.dataset.mode === 'phone' && !board.classList.contains('log-open')) { board.classList.add('log-open'); openedLog = true; }
     }
     refresh();
     own()?.redraw?.(true);
@@ -1943,7 +1975,7 @@
     // The DuelingBook drawer has its own close button, as the card viewer does.
     const close = el('button', 'od-w-x', '×');
     close.type = 'button'; close.title = 'Close'; close.setAttribute('aria-label', 'Close the Watcher'); close.hidden = true;
-    close.addEventListener('click', event => { event.stopPropagation(); soloSheet = false; setDrawer(false); });
+    close.addEventListener('click', event => { event.stopPropagation(); soloSheet = false; setDrawer(false); own()?.redraw?.(true); });
     const node = el('div', 'od-w'), head = el('div', 'od-w-head'), when = el('span'), body = el('div', 'od-w-body'), foot = el('div', 'od-w-foot', '≈ likely · click a number to correct'), none = el('div', 'od-w-none', 'Nothing noted yet.'), tabBtn = el('button', 'od-tab', 'Watcher');
     node.setAttribute('role', 'complementary'); node.setAttribute('aria-label', 'Watcher');
     tabBtn.type = 'button'; tabBtn.dataset.odW = '';
@@ -1956,7 +1988,7 @@
     adviceSwitch.title = 'Show responses, effect reminders and battle forecasts';
     adviceInput.addEventListener('change', () => root.DBLiteWatch.setAdvice(adviceInput.checked));
     adviceSwitch.append(adviceInput, 'Advice');
-    head.append(el('b', '', 'Watcher'), when, adviceSwitch, close); node.append(head, adviceBlock, body, foot);
+    head.append(el('b', '', 'Watcher'), el('i', 'od-w-beta', 'Beta'), when, adviceSwitch, close); node.append(head, adviceBlock, body, foot); // Beta badge: still improving (user, 2026-12-02)
     // The sheet's own clicks are not the board's.
     for (const type of ['click', 'dblclick', 'contextmenu', 'pointerdown', 'mousedown']) node.addEventListener(type, event => event.stopPropagation());
     body.addEventListener('pointerover', event => point(event.target.closest?.('.od-w-r')));
@@ -2122,9 +2154,9 @@
     if (state && hasSheet()) refresh();
   });
   root.DBLiteWatch = {
-    logic, sync, level: () => level, hasSheet, openSolo, advice,
+    logic, sync, level: () => level, hasSheet, openSolo, isOpen, advice,
     setAdvice(on) { keep(adviceKey(), on === true ? 'on' : 'off'); refresh(); },
-    setLevel(next) { if (!LEVELS.includes(next)) return false; soloSheet = openSoloTab = false; level = next; keep(KEY, next); drawn = false; try { refresh(); } catch (error) { warn(error); } return true; },
+    setLevel(next) { if (!LEVELS.includes(next)) return false; soloHidden = soloSheet = openSoloTab = false; level = next; keep(KEY, next); drawn = false; try { refresh(); } catch (error) { warn(error); } return true; },
     reset() { sync(null); seenId = null; clearTimeout(warming); warming = 0; arrivals.clear(); last = null; records.clear(); said = []; fixes.clear(); turns.clear(); whole.clear(); sections = []; drawn = false; fixing = ''; },
     // For own-duel.js: the log changed without the board; a turn's recap; the link a card has in the chain as declared; the drawer.
     refresh: () => { try { refresh(); } catch (error) { warn(error); } },

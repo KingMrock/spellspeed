@@ -76,12 +76,14 @@
     const blocks = t => restricted(t) && !(newChain && /^(?:While this card is treated as a Continuous Spell, )?each player can only activate 1 card or effect per Chain\.$/i.test(t));
     return print.notes.some(blocks) || print.effects.some(e => !e.pendulum && !e.activated && blocks(e.text));
   }
+  // Watcher tracks hand-only attribute locks by activation origin and resolution.
+  const handLockClause = /if you activated this card from your hand, you cannot activate the effects of (?:LIGHT|DARK|EARTH|WATER|FIRE|WIND)\b[^.]*? monsters for the rest of this Duel\.?/gi;
   function pastRestriction(p, W) {
     if (!announce.test(p.play)) return false;
     if (!p.name || p.record?.name !== p.name) return true;
     const used = printedUse(p,W);
     const clauses = used?.action ? [used.action, ...(W.split(p.record)?.notes || [])] : [p.record.effect];
-    return clauses.some(s => String(s || '').split(/\.\s+/).some(t =>
+    return clauses.some(s => String(s || '').replace(handLockClause, '').split(/\.\s+/).some(t =>
       restricted(t + '.') && /this turn|(?:rest|end) of|until|while|effects? (?:are|is) negated/i.test(t)));
   }
   function activationCap(fields, today, side, card) {
@@ -98,7 +100,10 @@
     return false;
   }
   function earlierLock(p, side, record) {
-    const text = p.record.effect;
+    // Some abbreviated records contain only the lock, with no numbered effect for Watcher to resolve.
+    const printed = p.record.effect;
+    const text = p.from === 'Hand' && !printed.replace(handLockClause, '').trim() ? printed : printed.replace(handLockClause, '');
+    if (!/rest of (?:this|the) duel|next turn/i.test(text)) return false;
     const attributeLock = /(?:if you activated this card from your hand, )?you cannot activate the effects of ((?:(?:LIGHT|DARK|EARTH|WATER|FIRE|WIND)(?:, |,? and | or )?)+) monsters for the rest of this Duel\./i.exec(text);
     if (attributeLock && !/rest of (?:this|the) duel|next turn/i.test(text.replace(attributeLock[0],''))) {
       return (!['me','opp'].includes(p.who) || p.who === side) && record.card_type === 'Monster' &&

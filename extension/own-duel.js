@@ -369,7 +369,8 @@
     const left = columns?.left ?? (mode === 'wide' ? Math.round(W * (db ? 0.18 : 0.22)) + grow : 0);
     const right = columns?.right ?? (mode === 'wide' ? Math.round(W * (db ? 0.21 : 0.24)) + grow : mode === 'compact' ? Math.max(240, Math.round(W * 0.26)) + grow * 2 : 0);
     const top = phone ? 36 : left < 100 && right < 100 ? 30 : 0, bottom = phone ? 56 : 0;
-    const stageW = W - pad * 2 - left - right - (left ? gg : 0) - (right ? gg : 0);
+    const rightSpace = right || columns?.endRail || 0;
+    const stageW = W - pad * 2 - left - rightSpace - (left ? gg : 0) - (rightSpace ? gg : 0);
     // Base (not on phones) keeps DuelingBook's own field: square zones, the controls between the Extra Monster Zones.
     // Compact has two grid rows (top bar, stage) and so one row gap even when the top row is 0 high (seen live at 640 x 360: the hand
     // ran 3 px past the stage, 5 px from the window's foot).
@@ -852,7 +853,7 @@
     shuffleTimer = setTimeout(() => {
       if (!autoShuffle || G.duelId !== duel || !shownView || list(G.player1?.hand_arr).length < 2) return;
       if (playQ.out || playQ.q.length || drag || busy(G) || G.viewing) { if (tries < 30) shuffleSoon(tries + 1); return; }
-      handOrder = []; call('shuffleHandE');
+      call('shuffleHandE');
     }, 600);
   }
   const logSpot = at => (at ? { who: at.who, zone: at.zone } : null);
@@ -1249,7 +1250,7 @@
   .od-bar .mini i{width:38px;height:55px;border-radius:2px;background:#1a2240 center/cover no-repeat;box-shadow:0 1px 2px #000a}.od-bar .mini i[hidden]{display:none}.od-bar .mini i.def{rotate:-90deg;scale:.9}.dblite-own:not([data-mode=phone]) .od-bar .mini i.theirs{rotate:180deg}.dblite-own:not([data-mode=phone]) .od-bar .mini i.theirs.def{rotate:90deg}.od-bar .mini i.down:not(.back){filter:brightness(.45)}.od-bar .mini i.token{background:#8a8f9c}
   .od-bar .mini em{position:absolute;right:1px;bottom:1px;padding:0 3px;border-radius:3px;background:#080c18e0;color:#f2f5fb;font:700 10px/13px "Segoe UI",system-ui,sans-serif}.od-bar .mini em:empty{display:none}
   .od-between{position:absolute;left:50%;top:50%;translate:-50% -50%;z-index:5;display:flex;flex-direction:column;align-items:center;gap:6px;padding:18px 34px;border-radius:12px;background:#0a1024ee;box-shadow:0 14px 34px #000a,0 0 0 1px #3d4a78;pointer-events:none}.od-between b{font-size:24px;color:#ffcf6b}.od-between span{color:#dfe5f2;font-size:15px}
-  html.dblite-own-record #dblite-record{z-index:2147483640!important;bottom:86px!important;left:16px!important;top:auto!important;right:auto!important;--ssp-panel:#141a30;--ssp-panel-2:#1b2444;--ssp-line:#3d4a78;--ssp-text:#dfe5f2}
+  html.dblite-own-record #dblite-record{z-index:2147483640!important;bottom:auto!important;left:50%!important;transform:translateX(-50%);top:8px!important;right:auto!important;--ssp-panel:#141a30;--ssp-panel-2:#1b2444;--ssp-line:#3d4a78;--ssp-text:#dfe5f2}
   html.dblite-recording .dblite-own.od-rp :is(.od-bar,.od-handtools){visibility:hidden!important}
   .od-bar .track .dblite-notes-pins{z-index:3}.od-bar .track .dblite-notes-pin{top:15px!important;text-shadow:0 0 3px #000,0 0 3px #000}
   .od-talk:empty{display:none}
@@ -1296,7 +1297,7 @@
   .dblite-own .od-chat textarea::placeholder{color:#6f7d76;opacity:1}
   .od-banner{position:absolute;left:50%;top:6px;translate:-50% 0;z-index:6;display:flex;gap:8px;align-items:center;white-space:nowrap;background:#0f1426;
     border:1px solid #ffbe3d;color:#dfe5f2;border-radius:3px;padding:4px 4px 4px 10px}
-  .od-viewer{position:absolute;inset:0;z-index:5;display:flex;flex-direction:column;background:#0f1426f5;border:1px solid #2e3960;border-radius:3px;transition:opacity .12s}
+  .od-viewer{position:absolute;inset:0;z-index:5;display:flex;flex-direction:column;background:color-mix(in srgb,#0f1426 calc(var(--od-alpha,.75) * 100%),transparent);border:1px solid #2e3960;border-radius:3px;transition:opacity .12s}
   .od-viewer.dbgrid{inset:auto;box-sizing:border-box;box-shadow:0 12px 28px #000b}.od-viewer.dbgrid .od-viewer-grid{min-height:0}
   .dblite-own.drag-viewer .od-viewer{opacity:.12;pointer-events:none}
   .od-viewer-head{display:flex;align-items:center;gap:8px;padding:6px 8px;border-bottom:1px solid #252e50}
@@ -1390,6 +1391,7 @@
   .od-ctl .sub{flex:1 1 0;display:flex;gap:3px;min-height:0}
   .dblite-own .od-ctl .sub .od-btn{flex:1 1 0;font-size:max(10px,calc(var(--cw) * .14))}
   .dblite-own[data-mode=phone] .od-ctl [data-act=ok]{flex:2.4 1 0;min-height:min(44px,calc(var(--ch) * .58))}
+  .od-menu.od-field-actions:not(.touch) .od-btn{font-size:clamp(12px,1vw,15px);min-height:26px}
   .od-menu.touch .od-btn{min-height:44px}
   .od-menu.od-phasemenu{max-width:calc(100vw - 16px)}
   .od-phasepick .od-row{flex-wrap:nowrap;gap:4px}
@@ -1449,7 +1451,9 @@
   .od-acts [hidden]{display:none!important}
   .dblite-own .od-new{height:22px;padding:0 8px;line-height:20px}
   .dblite-own[data-mode=compact] :is(.od-actions,.od-handtools){gap:3px}
-  .dblite-own :is(.od-actions,.od-handtools) .od-btn{min-height:0;height:calc(var(--hh) * .2);padding:0 4px;font-size:max(10px,calc(var(--hh) * .1));line-height:1;flex:none}
+  .dblite-own :is(.od-actions,.od-handtools) .od-btn{min-height:0;height:calc(var(--hh) * .2);padding:0 4px;font-size:max(10px,min(calc(var(--hh) * .1),calc((var(--ends) - 10px) * .17)));line-height:1;flex:none}
+  /* The label keeps to the tile's width, which stays (ends - 10 px) on big windows while the hand grows (user, 2026-12-02: "Show hand"
+     ran out of its button at 2560 px). */
   .dblite-own .od-stage>.od-handtools .od-btn{min-height:calc(1em + 3px);min-width:max-content}
   .od-actions .od-row{flex-wrap:nowrap}
   .dblite-own .od-actions :is([data-act=ok],[data-act=think]){flex:1;height:calc(var(--hh) * .4);padding:0;display:flex;align-items:center;justify-content:center;border-radius:6px}
@@ -1504,6 +1508,14 @@
   .od-pane+.od-pane{border-left:1px solid #252e50;padding-left:12px}
   .od-pane h3{margin:0;font-size:15px;font-weight:600;color:#f2f4ef;line-height:1.2}.od-pane .od-text{font-size:13px}
   .od-pane .top{display:flex;gap:6px;align-items:flex-start}.od-pane .top h3{flex:1}
+  /* The card read on the left fits its column (fitPanel): the name on one line, smaller, else on two; the text smaller down to a
+     readable size, else its own box scrolls under the picture (user, 2026-12-02: the text and long names did not fit). */
+  .od-pane .top h3{min-width:0;overflow-wrap:anywhere}.od-pane h3.od-1line{white-space:nowrap;overflow:hidden}
+  .od-panes:not(.two)>.od-pane>.od-text{flex:1 1 auto;min-height:4.4em;overflow:hidden auto;overscroll-behavior:contain}
+  :is(.od-pane,.od-pane>.od-text){scrollbar-width:thin;scrollbar-color:color-mix(in srgb,currentColor 38%,transparent) transparent}
+  /* A Pendulum card's two effects on their own lines under their titles in the printed text too (the split text's style did it only
+     once Split had been shown: "Pendulum EffectYou can…"). */
+  .od-pane .od-fxtext>span{display:block}.od-pane .od-fxtext>span+span{margin-top:10px}.od-pane .od-fxtext>span>b{display:block;color:#8693b4;font-weight:600;font-size:12px}
   .od-x{border:0;background:none;color:#94a0bf;font-size:18px;line-height:1;cursor:pointer;padding:0 4px}.od-x:hover{color:#f2f4ef}
   .od-ref{color:#8fc7ff;cursor:pointer;text-decoration:underline dotted #8fc7ff80;text-underline-offset:2px}.od-ref:hover{color:#c5e2ff}
   .od-reflist{display:flex;flex-direction:column;gap:2px}.od-reflist button{display:flex;align-items:center;gap:10px;border:0;border-radius:5px;background:none;color:#cdd5e6;font:inherit;text-align:left;padding:4px;cursor:pointer}.od-reflist button:hover{background:#ffffff12;color:#fff}.od-reflist .tx{display:flex;flex-direction:column;min-width:0}.od-reflist b{font-weight:600}.od-reflist small{color:#8693b4;font-size:11px}
@@ -1537,6 +1549,10 @@
   .dblite-own:not([data-mode=phone]) .od-hand .od-card{left:0;top:0;transform-origin:50% 50%;transition:transform .3s cubic-bezier(.22,1.1,.36,1),translate .14s ease-out,opacity .12s}
   .dblite-own .arriving,.od-coming,.dblite-own-fx{will-change:transform,translate}
   .dblite-own:not([data-mode=phone]) .od-hand .od-card.dragging{opacity:0;transition:none}
+  /* A hand shuffle: no slide of its own while it is shuffled (a redraw's CSS transition wins over the shuffle's animation); your own cards
+     keep their hover lift and fade, in the places of the sheet's three durations (handArrivals' list). */
+  .dblite-own .od-hand>.od-card[data-shuf]{transition-property:--od-flying,translate,opacity!important}
+  .dblite-own .od-opphand>.od-card[data-shuf]{transition-property:none!important}
   .od-quick{position:fixed;z-index:2147483606;display:flex;gap:3px;padding:3px;border-radius:999px;background:#0a1024f2;box-shadow:0 2px 8px #000a,0 0 0 1px #3d4a78}
   .od-qb{border:0;border-radius:999px;background:#1b2444;color:#dfe5f5;font:600 11px/1 Bahnschrift,"Segoe UI",system-ui,sans-serif;padding:6px 9px;cursor:pointer}
   .od-qb:hover{background:#ffbe3d;color:#0f1426}
@@ -1658,6 +1674,7 @@
   .od-card.od-turn{background-color:transparent!important;background-image:none!important;border-color:transparent!important;box-shadow:none!important}
   .dblite-own-ghost>.od-turndim{position:absolute;inset:0;z-index:5;border-radius:inherit;background:#000;opacity:0;pointer-events:none}
   .od-card>.od-turnback{position:absolute;inset:0;z-index:5;border-radius:inherit;background:center/cover no-repeat;pointer-events:none}
+  .dblite-own-ghost>.od-turnback{position:absolute;inset:0;z-index:5;border-radius:inherit;background:center/cover no-repeat;pointer-events:none}
   .od-card>.od-gp{position:absolute;right:3%;top:3%;z-index:4;display:grid;place-items:center;container-type:inline-size;width:24%;aspect-ratio:1.7;border-radius:30%;background:#0a1024e8;color:#ffcf6b;box-shadow:inset 0 0 0 1px #ffcf6b99;pointer-events:none}
   .od-card>.od-gp>b{position:static;font:700 49cqw/1 Bahnschrift,"Segoe UI",system-ui,sans-serif}
   :is(.od-card,.od-pane,.od-minihost) .cardfront .points{display:none!important}
@@ -1704,7 +1721,7 @@
   .dblite-own[data-table=plain] .od-cell.lit.atk{outline-color:#ff6a5599}
   .dblite-own[data-table=plain] .od-cell.hot{background:#6fe39a38!important;outline:2px solid #6fe39a!important}
   .dblite-own .od-actions [data-act=shuffle],.dblite-own .od-handtools .od-btn{background:#1b2444;border-color:#3d4a78;color:#dfe5f5}
-  .od-arc{position:absolute;left:50%;top:0;translate:calc(-50% + var(--ax,0px)) var(--ay,0px);z-index:5;border-radius:0 0 14px 14px;border-radius:14px!important;background:#0a1024e8;box-shadow:0 12px 28px #000b,inset 0 -2px 0 #ffbe3d}
+  .od-arc{position:absolute;left:50%;top:0;translate:calc(-50% + var(--ax,0px)) var(--ay,0px);z-index:5;border-radius:0 0 14px 14px;border-radius:14px!important;background:color-mix(in srgb,#0a1024 calc(var(--od-alpha,.75) * 100%),transparent);box-shadow:0 12px 28px #000b,inset 0 -2px 0 #ffbe3d}
   .od-arc-head{position:absolute;left:12px;right:8px;top:0;height:32px;display:flex;align-items:center;gap:10px}.od-arc-head .t{flex:1;font-size:14px;font-weight:600;color:#ffcf6b}
   .dblite-own .od-arc-head .od-btn{min-height:0;height:24px}
   .od-arc .od-card{position:absolute;box-shadow:-3px 2px 6px #0009;transition:translate .1s,scale .1s}
@@ -1722,6 +1739,7 @@
   .od-peekcard{position:fixed;z-index:2147483606;width:226px;box-sizing:border-box;max-height:92vh;overflow:hidden;padding:8px;display:flex;flex-direction:column;gap:5px;border-radius:8px;background:#141a30;box-shadow:0 14px 34px #000c,0 0 0 1px #3d4a78;pointer-events:none;color:#dfe5f2;font:12px/1.4 Bahnschrift,"Segoe UI",system-ui,sans-serif}.od-peekcard b{color:#f2f5fb;font-size:14px}.od-peekcard .st{color:#94a0bf}.od-peekcard .tx{white-space:pre-wrap;color:#cdd5e6}
   .dblite-own[data-mode=wide] :is(.od-insp,.od-log){zoom:var(--ui,1)}
   .od-bar{zoom:1}
+  .dblite-own .od-alpha{width:clamp(38px,4vw,68px);min-width:0;accent-color:#ffbe3d}
   .od-arc-grip{position:absolute;right:2px;bottom:2px;width:20px;height:20px;z-index:500;cursor:nwse-resize;pointer-events:auto;background:linear-gradient(135deg,#0000 55%,#8693b4 55% 62%,#0000 62% 74%,#8693b4 74% 81%,#0000 81%)}
   .od-partpop{position:fixed;z-index:2147483606;pointer-events:none;display:flex;align-items:center;justify-content:center;border-radius:50%;background:#080c18e6;box-shadow:0 0 0 2px var(--fx);color:var(--fx);font:700 26px/1 Bahnschrift,"Segoe UI",system-ui,sans-serif}
   /* DuelingBook's animations (DBM): its moves (0.3 s) as smooth ease-out curves, never longer; the hover lift stays Spellspeed's. */
@@ -1764,6 +1782,29 @@
   .od-modal h2{margin:0;font-size:20px;color:#ffcf6b}.od-modal p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}.od-modal .od-row{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
   .dblite-own .od-modal .od-btn{min-height:38px;min-width:84px;font-size:13px}
   .dblite-own .od-modal input{height:38px;width:100%!important;box-sizing:border-box;padding:0 10px;background:#0a0e1c!important;border:1px solid #3d4a78!important;border-radius:4px;color:#f2f5fb!important;font:inherit}
+  /* The end of a watched duel (#over): a card at the side, never over the field (user, 2026-12-02). */
+  .od-endcard{flex:none;margin:8px 0 2px;padding:10px 12px 12px;border-radius:8px;background:#1a2240;border:1px solid #ffbe3d;box-shadow:0 0 0 3px #ffbe3d26,0 10px 26px #0008;color:#f2f5fb;display:flex;flex-direction:column;gap:8px;animation:od-endcard .3s cubic-bezier(.2,.8,.2,1)}
+  .od-endcard[data-at=rail]{grid-area:log;align-self:start;min-width:0;max-height:100%;overflow:auto}
+  @keyframes od-endcard{from{opacity:0;transform:translateY(-10px) scale(.97)}}
+  .od-endcard .od-endhead{display:flex;align-items:center;gap:8px}.od-endcard .od-endhead b{flex:1;min-width:0;font-size:16px;color:#ffcf6b}
+  .od-endcard p{margin:0;font-size:13px;line-height:1.4;white-space:pre-line;overflow-wrap:anywhere}
+  .dblite-own .od-endcard .od-endgo{min-height:44px;width:100%;border:0;border-radius:6px;background:#ffbe3d;color:#121a30;font:inherit;font-size:16px;font-weight:700;letter-spacing:.02em;cursor:pointer}
+  .dblite-own .od-endcard .od-endgo:hover,.dblite-own .od-endcard .od-endgo:focus-visible{filter:brightness(1.1);outline:2px solid #f2f5fb;outline-offset:2px}
+  .dblite-own .od-endcard .od-endx{flex:none;width:28px;height:28px;padding:0;border:1px solid transparent;border-radius:4px;background:none;color:#8693b4;font:20px/1 Arial,sans-serif;cursor:pointer}
+  .dblite-own .od-endcard .od-endx:hover,.dblite-own .od-endcard .od-endx:focus-visible{color:#f2f5fb;border-color:#2e3960}
+  .od-endcard:is([data-at=top],[data-at=db]){position:fixed;z-index:40;box-sizing:border-box;margin:0}
+  .od-endcard[data-at=top]{top:56px;left:12px;right:12px;max-width:360px;margin:0 auto}
+  .dblite-own[data-look=db] .od-endcard{background:#fff;border:1px solid #000;border-radius:4px;box-shadow:0 6px 18px #0007;color:#000;font-family:Arial,Helvetica,sans-serif}
+  .dblite-own[data-look=db] .od-endcard .od-endhead b{color:#000}.dblite-own[data-look=db] .od-endcard .od-endx{color:#555}.dblite-own[data-look=db] .od-endcard .od-endx:hover{color:#000;border-color:#999}
+  .dblite-own[data-look=db] .od-endcard .od-endgo{background:#1f6fd1;color:#fff;border-radius:4px}.dblite-own[data-look=db] .od-endcard .od-endgo:focus-visible{outline-color:#000}
+  html.dblite-own-dbnight.dblite-own-dblook:not(.dblite-dbuddy-theme) .dblite-own[data-look=db][data-db-night] .od-endcard{background:var(--dbn-panel);border-color:var(--dbn-border);color:var(--dbn-text)}
+  html.dblite-own-dbnight.dblite-own-dblook:not(.dblite-dbuddy-theme) .dblite-own[data-look=db][data-db-night] .od-endcard :is(.od-endhead b,.od-endx){color:var(--dbn-text)}
+  html.dblite-own-dbnight.dblite-own-dblook:not(.dblite-dbuddy-theme) .dblite-own[data-look=db][data-db-night] .od-endcard .od-endgo{background:var(--dbn-link);color:#0b0f17}
+  html.dblite-dbuddy-theme .dblite-own[data-look=db] .od-endcard{background:var(--dbt-raised,#2b1b2e);border-color:var(--dbt-border,#47304b);color:var(--dbt-text,#fff)}
+  html.dblite-dbuddy-theme .dblite-own[data-look=db] .od-endcard :is(.od-endhead b,.od-endx){color:var(--dbt-text,#fff)}
+  html.dblite-dbuddy-theme .dblite-own[data-look=db] .od-endcard .od-endgo{background:var(--dbt-accent,#9fd3ff);color:#000}
+  .dblite-own.od-endcard-on>.od-dbc [data-db-id=over]{display:none!important}
+  @media (prefers-reduced-motion:reduce){.od-endcard{animation:none}}
   .dblite-own .od-btn.od-go{background:#2c5f47;border-color:#4fa97a;color:#eafff2}.dblite-own .od-btn.od-go:hover{background:#3a7a5b}.dblite-own .od-btn.od-go:disabled{background:#1b2444;border-color:#2e3960;color:#6d7899}
   .od-screen{position:absolute;inset:0;display:flex;flex-direction:column;min-height:0;color:#dfe5f2}
   .od-screen h2{margin:0;font-size:24px;font-weight:700;color:#f2f5fb}
@@ -1818,6 +1859,12 @@
     return true;
   }
   // Every picture goes through these two: DuelingBook's hosts (and data:/blob:) only, per rules.pageImage.
+  function personalBack(node, back) {
+    if (setBg(node, back)) {
+      node.classList.add('sp-personal-back');
+      node.style.setProperty('--sp-original-back', node.style.backgroundImage);
+    }
+  }
   function setBg(node, value) {
     const safe = window.DBLiteRules?.pageImage(value) || '';
     if (safe) node.style.backgroundImage = `url("${safe}")`;
@@ -2059,6 +2106,7 @@
     clone.removeAttribute('id'); clone.querySelectorAll('[id]').forEach(node => node.removeAttribute('id'));
     clone.querySelectorAll('img').forEach(img => { img.loading = 'eager'; img.decoding = offscreen ? 'async' : 'sync'; img.removeAttribute('srcset'); });
     clone.setAttribute('aria-hidden', 'true');
+    fitPrintSoon(clone);
     const box = el('div', 'face');
     scaled(box, width);
     box.append(clone);
@@ -2099,7 +2147,20 @@
     const box = el('div', 'od-fstat');
     if (view.mine && view.id != null && G.duelist) {
       box.classList.add('edit'); box.title = 'Change ATK / DEF';
-      box.addEventListener('click', event => { event.stopPropagation(); if (Date.now() >= suppressClickUntil) statPad(view.id, box); });
+      // A touch on it is a touch on the monster (phone report, 2026-12-02: on a small field card the numbers take much of the card, and a tap
+      // to open the card's menu brought up the pad and the keyboard over the board). Touch: its card's menu, where Change ATK/DEF is.
+      let touched = false;
+      box.addEventListener('pointerdown', event => { touched = event.pointerType === 'touch' || event.pointerType === 'pen'; });
+      box.addEventListener('click', event => {
+        event.stopPropagation();
+        const touch = touched || event.pointerType === 'touch' || event.pointerType === 'pen' || event.dbetterTouch === true;
+        touched = false;
+        if (Date.now() < suppressClickUntil) return;
+        if (!touch) { statPad(view.id, box); return; }
+        const cards = [...shell.stage.querySelectorAll('.od-card[data-card-id]')].filter(node => node.dataset.cardId === String(view.id));
+        const card = cards.find(node => node.dataset.key === `c${view.key}`) || (cards.length === 1 && view.color !== 'Token' ? cards[0] : null);
+        if (card) tapCard(card, true);
+      });
     }
     box.append(el('b', `${tone(cur.atk, view.atk)}${view.def && !view.link ? ' off' : ''}`.trim(), cur.atk));
     if (!view.link) box.append(el('i', '', '/'), el('b', `${tone(cur.def, view.defv)}${view.def ? '' : ' off'}`.trim(), cur.def));
@@ -2155,7 +2216,7 @@
       if (extraList && !view.faceDown) { node.classList.add('up'); node.append(el('span', 'set up', 'Face-up')); }
       else if (view.faceDown && !extraList) { node.classList.add('down'); node.append(el('span', 'set', 'Set')); }
       node.setAttribute('aria-label', view.name);
-    } else { setBg(node, view.back); node.setAttribute('aria-label', view.faceDown ? 'Set card' : 'Card'); }
+    } else { if (view.mine) personalBack(node, view.back); else setBg(node, view.back); node.setAttribute('aria-label', view.faceDown ? 'Set card' : 'Card'); }
     if (view.id != null) {
       const id = String(view.id);
       if (inspect?.id === id) node.classList.add('sel');
@@ -2374,11 +2435,12 @@
       return refresh(node);
     };
     const pileCell = (label, count, top, back, key) => {
+      count += aheadOn(key); // a copy sent ahead lying on it counts (carry)
       const node = keep(key, [room, label], () => { const cell = el('div', 'od-cell pile'); cell.dataset.pile = key; cell.dataset.spot = key; return cell; }), inside = [];
       // The sleeve, for the DuelingBook look's stack edges under the top card (db-layout.js), a face-up Extra Deck's too.
       if (root?.dataset.layout === 'db') { const safe = window.DBLiteRules?.pageImage(back || '') || ''; styled(node, '--od-back', safe ? `url("${safe}")` : ''); }
       if (top) inside.push(fit(keep(`${key}:card`, cardSig(top, 'pile', room), () => cardNode(top, lay, 'pile')), lay.cw));
-      else if (count && back) inside.push(keep(`${key}:sleeve`, [back], () => { const sleeve = el('div', `od-card${key.startsWith('opp-') ? ' theirs' : ''}`); setBg(sleeve, back); return sleeve; }));
+      else if (count && back) inside.push(keep(`${key}:sleeve`, [back], () => { const sleeve = el('div', `od-card${key.startsWith('opp-') ? ' theirs' : ''}`); if (key.startsWith('me-')) personalBack(sleeve, back); else setBg(sleeve, back); return sleeve; }));
       // The DuelingBook look counts empty piles too (0), as DuelingBook does: yours always, the opponent's outside Solo (seen 2026-11-27).
       if (count || root?.dataset.look === 'db') { // DuelingBook shows 0 on every empty pile, the opponent's in Solo too (measured, v939)
         const n = keep(`${key}:count`, [], () => el('span', 'od-count'));
@@ -2673,7 +2735,7 @@
     }).filter(Boolean);
   }
   // The DuelingBook look's list window moves by its title bar and has an opacity of its own (user, 2026-11-28), both kept in this browser.
-  let dbView = { dx: 0, dy: 0, alpha: 1 };
+  let dbView = { dx: 0, dy: 0, alpha: 0.75 };
   try { const v = JSON.parse(localStorage.getItem('spellspeed-dblook-view') || 'null'); if (v && typeof v === 'object') dbView = { dx: Number(v.dx) || 0, dy: Number(v.dy) || 0, alpha: Math.min(1, Math.max(0.3, Number(v.alpha) || 1)) }; } catch {}
   let moving = null;
   // The offset as shown: the title bar stays at least 60 px inside the window, whatever window the offset was saved in (Codex review #5).
@@ -2684,12 +2746,15 @@
     return [Math.round(Math.max(60 - left - r.width, Math.min(innerWidth - 60 - left, dbView.dx))), Math.round(Math.max(-top, Math.min(innerHeight - 30 - top, dbView.dy)))];
   }
   const saveView = () => { try { localStorage.setItem('spellspeed-dblook-view', JSON.stringify(dbView)); } catch {} };
-  function dbViewControls(box, head, close) {
+  function opacityControl(box) {
     const alpha = el('input', 'od-alpha'); alpha.type = 'range'; alpha.min = '30'; alpha.max = '100'; alpha.step = '5'; alpha.value = String(Math.round(dbView.alpha * 100));
     alpha.title = 'Opacity'; alpha.setAttribute('aria-label', 'List opacity');
     alpha.addEventListener('input', () => { dbView.alpha = Number(alpha.value) / 100; box.style.setProperty('--od-alpha', String(dbView.alpha)); });
     alpha.addEventListener('change', saveView);
-    head.insertBefore(alpha, close);
+    box.style.setProperty('--od-alpha', String(dbView.alpha));
+    return alpha;
+  }
+  function dbViewControls(box, head, close) {
     head.title = 'Drag to move; double-click to put it back';
     head.addEventListener('dblclick', event => { if (event.target.closest('button,input')) return; dbView.dx = dbView.dy = 0; box.style.translate = ''; saveView(); });
     head.addEventListener('pointerdown', event => {
@@ -2711,11 +2776,12 @@
       const head = el('div', 'od-viewer-head'), hint = el('span', 'od-hint', 'Opening\u2026');
       head.append(el('span', 't')); if (lay.db) head.append(...(sortable(viewer.key) ? [sortSwitch()] : []), fanSwitch());
       const close = btn('Close', () => closeViewer()); close.dataset.act = 'close-viewer'; head.append(hint, pileActionsButton(), close);
+      head.insertBefore(opacityControl(box), head.querySelector('[data-act=list-look]')?.nextSibling || close);
       if (lay.listW) dbViewControls(box, head, close);
       box.append(head, el('div', 'od-viewer-grid'));
       return box;
     });
-    if (lay.listW) { const [dx, dy] = viewAt(); styled(panel, 'translate', dx || dy ? `${dx}px ${dy}px` : ''); styled(panel, '--od-alpha', dbView.alpha < 1 ? String(dbView.alpha) : ''); }
+    if (lay.listW) { const [dx, dy] = viewAt(); styled(panel, 'translate', dx || dy ? `${dx}px ${dy}px` : ''); styled(panel, '--od-alpha', String(dbView.alpha)); }
     // The DuelingBook look titles it as DuelingBook does ("Viewing Deck").
     word(panel.querySelector('.t'), root?.dataset.look === 'db' ? `Viewing ${VIEWERS[viewer.key]?.title || viewLabel(viewer.key)}` : `${viewLabel(viewer.key)} \u00b7 ${pile.length}`); hide(panel.querySelector('.od-hint'), open);
     hide(panel.querySelector('[data-act="pile-actions"]'), !viewerPileActions().length);
@@ -3070,7 +3136,7 @@
     for (const type of ['pointermove', 'pointerup', 'pointercancel']) window.addEventListener(type, on);
   }
   function moveArc(event) {
-    if (event.button || event.target.closest('button')) return;
+    if (event.button || event.target.closest('button,input')) return;
     event.preventDefault(); event.stopPropagation();
     const box = event.currentTarget.parentElement, [x0, y0] = arcAt, s = shell.stage.getBoundingClientRect(), b = box.getBoundingClientRect();
     const go = eachFrame(e => {
@@ -3095,7 +3161,7 @@
     const guess = !open ? fanGuess(viewer.key) : null;
     let views = listViews(pile, open, guess);
     if (sorted && fanSort === 'type') views = [...views].sort(fanOrder);
-    const H = Math.min(lay.stageH - 8, (lay.peekH + lay.ch * 2 + lay.gap * 3) * arcSize), fieldW = lay.field ? lay.field[1] - lay.field[0] : 0, W = Math.max(Math.min(320, fieldW || 320), Math.min(fieldW || lay.stageW - 16, (lay.db && fieldW ? fieldW : lay.boardW + 120) * arcSize)), boxLeft = lay.field ? Math.round((lay.field[0] + lay.field[1] - W) / 2) : null, straight = !!root.dataset.space, rows = Math.max(1, Math.min(4, Math.ceil(views.length / 16)));
+    const H = Math.min(lay.stageH - 8, (lay.peekH + lay.ch * 2 + lay.gap * 3) * arcSize), fieldW = lay.field ? lay.field[1] - lay.field[0] : 0, W = Math.max(Math.min(320, fieldW || 320), Math.min(fieldW || lay.stageW - 16, (lay.db && fieldW ? fieldW : lay.boardW + 120) * arcSize)), boxLeft = lay.field ? Math.round((lay.field[0] + lay.field[1] - W) / 2) : null, inSpace = !!root.dataset.space, rows = Math.max(1, Math.min(4, Math.ceil(views.length / 16)));
     const head = 36, room = H - head - 34, h = Math.min(Math.round(lay.ch * 1.15 * arcSize), Math.floor(rows > 1 ? room / (1 + (rows - 1) * 0.62) : room)), w = Math.round(h / RATIO), per = Math.ceil(views.length / rows) || 1;
     lay.viewerW = w;
     const layer = keep(`arc:${viewer.key}`, [], () => {
@@ -3105,7 +3171,7 @@
       bar.title = 'Drag to move. Space: see through.';
       bar.addEventListener('pointerdown', moveArc);
       const grip = el('span', 'od-arc-grip'); grip.title = 'Drag to resize. Double click: usual size.'; grip.addEventListener('pointerdown', sizeArc); grip.addEventListener('dblclick', event => { event.stopPropagation(); setArcSize(1); });
-      bar.append(...(sorted ? [sortSwitch()] : []), fanSwitch(), pileActionsButton(), close); box.append(bar, grip);
+      bar.append(...(sorted ? [sortSwitch()] : []), fanSwitch(), opacityControl(box), pileActionsButton(), close); box.append(bar, grip);
       return box;
     });
     const sortB = layer.querySelector('[data-act="list-sort"]'); if (sortB) word(sortB, sortLabel());
@@ -3126,7 +3192,7 @@
     const nodes = listCards(views, [table, 'fan'], lay); warmList(nodes);
     nodes.forEach((node, i) => {
       const row = Math.floor(i / per), n = row === rows - 1 ? views.length - per * (rows - 1) : per, k = i - row * per;
-      const inset = Math.ceil(h * 0.09) + 10, step = n > 1 ? Math.min(w + 4, (W - w - inset * 2) / (n - 1)) : 0, start = (W - (n - 1) * step - w) / 2, t = n > 1 && !straight ? k / (n - 1) - 0.5 : 0;
+      const inset = Math.ceil(h * 0.09) + 10, step = n > 1 ? Math.min(w + 4, (W - w - inset * 2) / (n - 1)) : 0, start = (W - (n - 1) * step - w) / 2, t = n > 1 ? k / (n - 1) - 0.5 : 0;
       for (const [key, to] of [['left', `${Math.round(start + k * step)}px`], ['top', `${Math.round(head + 4 + row * h * 0.62 + t * t * 22)}px`], ['width', `${w}px`], ['height', `${h}px`], ['rotate', `${(t * 8).toFixed(2)}deg`], ['zIndex', String(row * 100 + k + 1)]]) styled(node, key, to);
     });
     setChildren(layer, [layer.firstElementChild, layer.children[1], ...nodes]);
@@ -3135,7 +3201,7 @@
     // The cards came after the list (DuelingBook's answer, pictures still loading): they stand in their places at once, each behind
     // its plate until its picture is there, instead of flying out half drawn or waiting unseen.
     if (!viewer.animated && views.length && !RP && (Date.now() - viewer.born > 180 || !!layer.querySelector('.face.loading'))) viewer.animated = true;
-    if (straight) {
+    if (inSpace) {
       const at = [arcAt.join(), W, layer.style.height, lay.stageW, lay.stageH].join();
       if (viewer.notchAt !== at) {
         viewer.notchAt = at;
@@ -3344,7 +3410,7 @@
       think.title = 'Thinking'; think.setAttribute('aria-label', 'Thinking'); think.append(emoji('think'));
       ok.textContent = ''; ok.setAttribute('aria-label', 'OK'); ok.append(emoji('ok'));
       think.classList.toggle('on', lit === 'think'); ok.classList.toggle('on', !!snap.me.good || lit === 'ok');
-      const shuffle = btn('Shuffle', () => { handOrder = []; call('shuffleHandE'); }); shuffle.dataset.act = 'shuffle'; shuffle.title = 'Shuffle your hand';
+      const shuffle = btn('Shuffle', () => { call('shuffleHandE'); }); shuffle.dataset.act = 'shuffle'; shuffle.title = 'Shuffle your hand';
       const show = btn('Show hand', () => call('showHandE')); show.dataset.act = 'show'; show.title = 'Show your hand';
       row.append(think, ok); box.append(row, shuffle, show);
       return box;
@@ -3466,7 +3532,9 @@
       else pendingFaces.delete(node);
       // The face it had stays under the new one until that is ready.
       const had = same && node.querySelector(':scope>.face:not(.loading):not(.old)'), next = fresh.querySelector(':scope>.face.loading');
-      node.className = fresh.className; node.classList.add(...keepOn); node.style.backgroundImage = fresh.style.backgroundImage; node.style.setProperty('--frame', fresh.style.getPropertyValue('--frame'));
+      node.className = fresh.className; node.classList.add(...keepOn); node.style.backgroundImage = fresh.style.backgroundImage;
+      if (fresh.classList.contains('sp-personal-back')) node.style.setProperty('--sp-original-back', fresh.style.backgroundImage);
+      else node.style.removeProperty('--sp-original-back'); node.style.setProperty('--frame', fresh.style.getPropertyValue('--frame'));
       node.setAttribute('aria-label', fresh.getAttribute('aria-label') || ''); node.replaceChildren(...fresh.childNodes);
       if (had && next) {
         node.querySelector(':scope>.od-np')?.remove(); node.classList.remove('od-wait'); had.classList.add('old'); next.before(had);
@@ -3513,7 +3581,7 @@
     const top = Math.round(b.top), dySlot = handSlotTop(d.at, total, lastLay), y = top + dySlot;
     Object.assign(node.style, { left: `${Math.round(b.left)}px`, top: `${top}px`, width: `${w}px`, height: `${h}px` });
     styled(node, 'translate', `${Math.round(slot.x)}px ${dySlot}px`);
-    setBg(node, backOf(list(G.player1?.main_arr)[0])); root.append(node); d.node = node;
+    personalBack(node, backOf(list(G.player1?.main_arr)[0])); root.append(node); d.node = node;
     const dx = start.left + start.width / 2 - x - w / 2, dy = start.top + start.height / 2 - y - h / 2, k = Math.min(start.width, start.height) / w;
     const run = node.animate?.([{ transform: `translate(${dx}px,${dy}px) scale(${k.toFixed(3)})` }, { transform: 'none' }], { duration: Math.min(300, travel(Math.hypot(dx, dy))) * (speed() || 1), easing: moveEase() });
     // Where it is drawn is worked out from these when DuelingBook answers, not read from the page (sleeveRect).
@@ -3705,7 +3773,8 @@
     if (!card || (!inPlace && typeof node.animate !== 'function')) return;
     const late = latePics(node), ready = () => !node.querySelector(':scope>.face.loading'), giveUp = Date.now() + 1500;
     if (inPlace && !late.length && ready()) return; // its face is there: shown this frame
-    setBg(back, backOf(card)); node.append(back); node.classList.add('od-turn');
+    if (data(card, 'owner') === G.player1) personalBack(back, backOf(card)); else setBg(back, backOf(card));
+    node.append(back); node.classList.add('od-turn');
     const parts = [...node.children].filter(part => part !== back);
     if (!inPlace) for (const part of parts) part.style.rotate = 'y 90deg';
     let done = false;
@@ -3751,14 +3820,18 @@
     const appearance = ask(() => window.DBLiteAppearance?.on?.(), false) && window.DBLiteAppearance;
     const soloWatch = !!(snap.solo && !RP && !watching() && window.DBLiteWatch?.openSolo);
     const sheet = soloWatch || lay.place && ask(() => window.DBLiteWatch?.level?.(), '') === 'sheet';
-    return keep('handtools', [lay.mode, watching(), !!appearance, !!sheet, soloWatch, canNewHand()], () => {
+    const watchOpen = !!sheet && ask(() => window.DBLiteWatch?.isOpen?.() ?? window.DBLiteWatch?.drawerOpen?.(), false);
+    return keep('handtools', [lay.mode, watching(), !!appearance, !!sheet, soloWatch, canNewHand(), !!watchOpen], () => {
       const box = el('div', 'od-handtools');
       const launcher = appearance && ask(() => appearance.launcher(), null);
       const looks = launcher?.nodeType === 1 ? [launcher] : [];
       const add = (key, label, title, run) => { const b = btn(label, run); b.dataset.act = key; b.title = title; box.append(b); };
       // Opening the Watcher's drawer closes our menus: it would stand under them.
       const done = () => {
-        if (sheet) add('watcher', 'Watcher', 'Open the Watcher', () => { closeLayer(); if (soloWatch) window.DBLiteWatch.openSolo(); else window.DBLiteWatch.drawer(); });
+        if (sheet) {
+          add('watcher', 'Watcher', watchOpen ? 'Close the Watcher' : 'Open the Watcher', () => { closeLayer(); if (soloWatch) window.DBLiteWatch.openSolo(); else window.DBLiteWatch.drawer(); });
+          box.lastChild.setAttribute('aria-pressed', watchOpen ? 'true' : 'false');
+        }
         if (launcher) { const status = el('span', 'od-power-status', 'Lighter effects on'); status.title = 'Open Customize to see why or restore full effects'; box.append(status); }
         return box;
       };
@@ -3942,7 +4015,12 @@
   }
   // main.js binds #duel_quit_btn to exitDuelE, including the confirmation in an active duel.
   function quitDuelView() { if (typeof window.exitDuelE === 'function') call('exitDuelE'); else pressDb(doc.getElementById('duel_quit_btn')); }
-  function runDuelButton(node) { if (node.id === 'duel_quit_btn' || /^quit$/i.test(duelLabel(node))) quitDuelView(); else node.click(); }
+  function runDuelButton(node) {
+    if (node.id === 'duel_quit_btn' || /^quit$/i.test(duelLabel(node))) quitDuelView();
+    else if (watching() && node.id === 'draw_btn') viewWatchedReplay();
+    else if (/^view replay$/i.test(duelLabel(node))) viewReplay(node);
+    else node.click();
+  }
   const duelLabel = node => (node.textContent || node.value || '').trim();
   const watchers = () => [...doc.querySelectorAll('#watchers .cell>span:first-of-type')].map(node => node.textContent.trim()).filter(Boolean);
   // ---------- Watchers, people online and private messages ----------
@@ -4188,7 +4266,8 @@
       const turn = turnButton(snap); turn.dataset.act = turn.dataset.act === 'start' ? 'start-bar' : 'end-bar';
       shell.top.append(playerBlock(opp, 'opp'), playerBlock(me, 'me'), el('span', 'od-sep'), ...(flat() ? actionButtons(snap, false) : [think, turn]), moreButton());
     } else {
-      const sig = JSON.stringify([me.name, me.lp, me.good, me.signal, opp?.name, opp?.lp, opp?.hand.length, snap.turn, snap.solo, watching(), table]);
+      const watchOpen = !!snap.solo && !!ask(() => window.DBLiteWatch?.isOpen?.(), false);
+      const sig = JSON.stringify([me.name, me.lp, me.good, me.signal, opp?.name, opp?.lp, opp?.hand.length, snap.turn, snap.solo, watching(), table, watchOpen]);
       if (sig === barSig && shell.top.firstChild) { decorate(shell.top.firstElementChild); mark(shell.top.firstElementChild, 'hot', false); return; }
       barSig = sig; for (const bar of [shell.turn, shell.top, shell.bottom]) bar.replaceChildren();
       const line = el('div', 'od-oppline'); line.dataset.spot = 'opp-hand';
@@ -4200,7 +4279,10 @@
       const mine = el('div', 'od-me'); mine.append(el('span', 'nm', me.name || 'You'), lp);
       const log = btn('Log', () => { root.classList.toggle('log-open'); scrollLog(); }); log.dataset.act = 'log';
       const watcher = snap.solo && !RP && !watching() && window.DBLiteWatch?.openSolo ? btn('Watcher', window.DBLiteWatch.openSolo) : null;
-      if (watcher) { watcher.dataset.act = 'watcher'; shell.top.append(watcher); }
+      if (watcher) {
+        watcher.dataset.act = 'watcher'; watcher.setAttribute('aria-pressed', watchOpen ? 'true' : 'false'); watcher.title = watchOpen ? 'Close the Watcher' : 'Open the Watcher';
+        shell.top.append(watcher);
+      }
       // Phone: Think and End turn are too small inside the board's middle-row cell (seen live, ~20 px), so they sit in
       // the thumb bar; the board keeps OK and the phase medallion (a tap opens the phase picker).
       const think = thinkButton('Think'); think.dataset.act = 'think-bar';
@@ -4381,14 +4463,70 @@
     const menu = el('div', 'od-screenmenu'); const more = moreButton(); more.textContent = 'Menu'; menu.append(more);
     shell.stage.replaceChildren(node, menu); keptNodes = new Map();
   }
-  // DuelingBook's boxes, drawn here and answered through its own buttons. A watcher's "Duel Over" notice (#over) stands in #duel, whose
-  // copy in the DuelingBook look already shows it as DuelingBook draws it (db-mirror.js): drawn here in the Spellspeed look only, and
-  // never on a replay page (the replay view has its own end; DuelingBook's paused engine may show #over at the record's end).
+  // DuelingBook's boxes, drawn here and answered through its own buttons. A watcher's "Duel Over" notice (#over) is the end card below,
+  // in both looks (the DuelingBook look's copy of it is hidden meanwhile), never a box over the field; never on a replay page (the replay
+  // view has its own end; DuelingBook's paused engine may show #over at the record's end).
   const DIALOGS = ['msg', 'over', 'confirm', 'input', 'combo'];
-  function dialogNode() { return DIALOGS.map(id => doc.getElementById(id)).find(node => node && !(node.id === 'over' && (REPLAY || root?.dataset.look === 'db')) && nativeShown(node) && node.getBoundingClientRect().width); }
+  function dialogNode() { return DIALOGS.map(id => doc.getElementById(id)).find(node => node && !(node.id === 'over' && (REPLAY || root?.dataset.look === 'db' || watching())) && nativeShown(node) && node.getBoundingClientRect().width); }
+  // ---------- The end of a watched duel: a card at the side (user, 2026-12-02) ----------
+  // Players sometimes go on after one admits defeat, so the field stays whole and usable: DuelingBook's Duel Over text, its View Replay
+  // as the main action, and × answering its OK. In the Spellspeed look the card stands in the right column under the watchers' strip
+  // or at the left when the log is closed. If neither column can hold it, reserve a narrow rail beside the field.
+  // In the DuelingBook look it uses the card text panel; on a phone it goes at the top.
+  const END_CARD_MIN = 160;
+  let endCard = null, endDismissed = '';
+  function updateEndCard() {
+    if (!root) return;
+    const over = doc.getElementById('over'), node = shownView && !REPLAY && watching() && over && nativeShown(over) && over.getBoundingClientRect().width ? over : null;
+    const title = node?.querySelector('.title_txt')?.textContent.trim() || 'Duel Over', text = node ? dialogText(node).replace(/\n{2,}/g, '\n') : '';
+    if (!node) endDismissed = '';
+    const notice = title + text, shown = !!node && endDismissed !== notice;
+    if (root.classList.contains('od-endcard-on') !== shown) root.classList.toggle('od-endcard-on', shown);
+    if (!shown) {
+      const rail = endCard?.box.dataset.at === 'rail';
+      endCard?.box.remove(); endCard = null;
+      if (rail) schedule();
+      return;
+    }
+    const replay = replayButton();
+    let at = 'log';
+    if (root.dataset.look === 'db') at = 'db';
+    else if (phoneMode()) at = 'top';
+    else if (shell.log.classList.contains('od-col-closed')) at = lastLay.left >= END_CARD_MIN ? 'left' : 'rail';
+    const sig = JSON.stringify([title, text, !!replay, at]);
+    if (endCard?.sig !== sig) {
+      endCard?.box.remove();
+      const box = el('section', 'od-endcard'), head = el('div', 'od-endhead');
+      box.setAttribute('role', 'status'); box.setAttribute('aria-label', title); box.dataset.at = at;
+      const close = btn('\u00d7', () => { endDismissed = notice; updateEndCard(); pressDb(node.querySelector('.ok_btn')); }, 'od-endx');
+      close.title = 'Dismiss'; close.setAttribute('aria-label', 'Dismiss'); close.dataset.act = 'end-dismiss';
+      head.append(el('b', '', title), close); box.append(head);
+      if (text) box.append(el('p', '', text));
+      if (replay) { const go = btn('View replay', viewWatchedReplay, 'od-endgo'); go.dataset.act = 'view-replay'; box.append(go); }
+      endCard = { box, sig, notice };
+    }
+    const box = endCard.box;
+    if (at === 'log') { const strip = shell.log.querySelector('.od-social'); if (box.previousElementSibling !== strip || box.parentNode !== shell.log) { if (strip) strip.after(box); else shell.log.prepend(box); } }
+    else if (at === 'left') { if (box.parentNode !== shell.left) shell.left.prepend(box); }
+    else if (box.parentNode !== root) root.append(box);
+    if (at === 'rail' && !lastLay.endRail) schedule();
+    if (at === 'db') {
+      // Over DuelingBook's card text box (our copy of #preview_txt): text to read, no control of DuelingBook's, Spellspeed's or DBuddy's.
+      const r = root.querySelector('.od-dbc [data-db-id=preview_txt]')?.getBoundingClientRect(), ok = r && r.width >= 140 && r.height >= 60;
+      const place = ok ? [r.left, r.top, r.width] : [8, 48, 260], css = { left: `${Math.round(place[0])}px`, top: `${Math.round(place[1])}px`, width: `${Math.round(place[2])}px` };
+      for (const [k, v] of Object.entries(css)) if (box.style[k] !== v) box.style[k] = v;
+    }
+  }
+  function clearPreviousEndCard() {
+    if (!endCard) return;
+    // The next game can start before DuelingBook removes the previous notice.
+    endDismissed = endCard.notice;
+    updateEndCard();
+  }
   let dialogShown = null;
   const dialogText = node => { const body = node?.querySelector('.body_txt'); if (!body) return ''; const copy = body.cloneNode(true); copy.querySelectorAll('br').forEach(br => br.replaceWith('\n')); return copy.textContent.trim(); };
   function updateDialog() {
+    updateEndCard();
     const node = shownView ? dialogNode() : null, id = node?.id || '';
     const sig = node ? JSON.stringify([id, node.querySelector('.title_txt')?.textContent, dialogText(node), [...(node.querySelector('select')?.options || [])].map(o => o.textContent)]) : '';
     if ((dialogShown?.sig || '') === sig) return;
@@ -4461,7 +4599,14 @@
     rows.addEventListener('focusin', e => show(ref(e.target)));
     rows.addEventListener('pointerout', e => { if (!pinned && active && !active.contains(e.relatedTarget) && active !== doc.activeElement) dismiss(); });
     rows.addEventListener('focusout', () => { if (!pinned) dismiss(); });
-    rows.addEventListener('click', e => show(ref(e.target), true));
+    rows.addEventListener('mousedown', e => { if (e.button === 1 && ref(e.target)) e.preventDefault(); });
+    rows.addEventListener('auxclick', e => {
+      const card = ref(e.target);
+      if (e.button !== 1 || !card) return;
+      e.preventDefault();
+      if (pinned && card === active) dismiss(false); else show(card, true);
+    });
+    rows.addEventListener('click', e => show(ref(e.target), e.detail === 0 || e.pointerType === 'touch'));
     panel.dismissCard = () => { if (!active) return false; dismiss(true); return true; };
     const render = (append = false) => {
       const q = input.value.trim().toLowerCase(), all = list(G.duel_logs), end = nearBottom(rows) || !rows.childElementCount;
@@ -5108,21 +5253,36 @@
     if (!RP) return;
     for (let i = pos + 1; i <= Math.min(RP.total, pos + 3); i++) for (const cs of drawnCards(RP.model.states[i])) { const url = cs.front && !minis.has(miniKey(cs)) ? picOf(cs) : ''; if (url) loaded(url); }
   }
+  // DuelingBook puts breaks and inline glyphs inside these text blocks. Keep their text and breaks
+  // together without asking the browser for another layout.
+  const MINI_TEXT_BLOCKS = '.effect_txt,.card_pendulum_effect_txt,.name_txt,.name2_txt,.type_txt,.rush_type_txt,.spell_type_txt,.atk_lbl,.def_lbl,.card_atk_txt,.card_def_txt';
+  function miniText(node) {
+    if (node.nodeType === 3) return node.data;
+    if (node.nodeName === 'BR') return '\n';
+    return Array.from(node.childNodes, miniText).join('');
+  }
   // DuelingBook's own front of a card this viewer sees here, laid out once to read where its pictures and texts are.
   function miniParts(cs) {
     const f = window.newCardFront(); f.initializeFromData({ ...cs.front }); f.addClass?.('cardfront');
     const front = f[0], host = el('div', 'od-minihost'); host.append(front); root.append(host);
+    // Its printed text fitted as DuelingBook fits it (the kept fit, else measured here: this front is laid out for the reading below).
+    fitPrint(front);
     try {
       const box = front.getBoundingClientRect(), k = box.width ? FACE_W / 813 : 0, unit = box.width / 813 || 1, parts = [], unsized = [];
       for (const node of front.querySelectorAll('img,span,div')) {
         let url = '', text = '';
+        const spellHeader = node.classList.contains('spell_type_txt');
         if (node.tagName === 'IMG') {
           const src = node.getAttribute('src') || '';
           url = node.classList.contains('pic') ? (picOf(cs) || src) : src;
           if (!url || /blank\.|loading\.gif/.test(url)) continue;
         } else {
-          if (node.childElementCount) continue;
-          text = node.textContent.replace(/\s+/g, ' ').trim();
+          const nested = node.childElementCount;
+          if (nested && !node.matches(MINI_TEXT_BLOCKS) || node.parentElement.closest(MINI_TEXT_BLOCKS)) continue;
+          const content = nested ? miniText(node) : node.textContent;
+          // The Spell/Trap header reserves space for the subtype icon with non-breaking spaces.
+          text = spellHeader ? content.replace(/[ \t\r\n\f]+/g, ' ').replace(/^ | $/g, '')
+            : content.split('\n').map(line => line.replace(/\s+/g, ' ').trim()).join('\n').trim();
           if (!text) continue;
         }
         const at = node.getBoundingClientRect();
@@ -5136,17 +5296,44 @@
         }
         const place = [(at.left - box.left) / unit * k, (at.top - box.top) / unit * k, at.width / unit * k, at.height / unit * k];
         if (url) parts.push({ url, place });
-        else parts.push({ text, place, title: !!node.closest('.name_txt'), size: (parseFloat(look.fontSize) || 20) * k, colour: look.color, family: look.fontFamily });
+        else {
+          // A fitted text keeps its line height and its horizontal squeeze (setCardText's 98 %): wrapped as on the card.
+          const size = parseFloat(look.fontSize) || 20, lh = parseFloat(look.lineHeight), sx = node.offsetWidth ? Math.min(1, at.width / unit / node.offsetWidth) : 1;
+          const font = `${look.fontStyle || 'normal'} ${look.fontWeight || 'normal'} ${Math.max(2, size * k)}px ${look.fontFamily || 'serif'}`;
+          parts.push({ text, place, spellHeader, title: node.matches('.name_txt'), size: size * k, lead: (!lh ? size * 1.1 : lh < 4 ? lh * size : lh) * k, sx, colour: look.color, font, align: look.textAlign });
+        }
       }
       return { k, parts, unsized };
     } finally { host.remove(); }
   }
   function paintMiniText(g, p) {
     const [x, y, w, h] = p.place;
-    g.save(); g.beginPath(); g.rect(x - 1, y - 1, w + 2, h + 2); g.clip(); g.fillStyle = p.colour; g.textBaseline = 'top'; g.font = `${Math.max(2, p.size)}px ${p.family}`;
-    const wide = g.measureText(p.text).width;
-    if (h < p.size * 2) { g.translate(x, y); if (wide > w) g.scale(w / wide, 1); g.fillText(p.text, 0, 0); }
-    else { let line = '', top = y; for (const word of p.text.split(' ')) { const next = line ? `${line} ${word}` : word; if (g.measureText(next).width > w && line) { g.fillText(line, x, top); top += p.size * 1.1; line = word; if (top > y + h) break; } else line = next; } if (top <= y + h) g.fillText(line, x, top); }
+    g.save(); g.beginPath(); g.rect(x - 1, y - 1, w + 2, h + 2); g.clip(); g.fillStyle = p.colour; g.textBaseline = 'top'; g.font = p.font;
+    const paragraphs = p.text.split('\n');
+    if (p.spellHeader || paragraphs.length === 1 && h < p.size * 2) {
+      const wide = g.measureText(p.text).width;
+      const anchor = p.align === 'right' ? w : p.align === 'center' ? w / 2 : 0;
+      if (anchor) g.textAlign = p.align;
+      g.translate(x + anchor, y); if (wide > w) g.scale(w / wide, 1); g.fillText(p.text, 0, 0);
+    } else {
+      const sx = p.sx > 0 ? p.sx : 1, room = w / sx, bottom = y + h;
+      g.translate(x, 0); g.scale(sx, 1);
+      let top = y;
+      for (const paragraph of paragraphs) {
+        if (top >= bottom) break;
+        let line = '';
+        for (const word of paragraph.split(' ')) {
+          const next = line ? `${line} ${word}` : word;
+          if (line && g.measureText(next).width > room) {
+            g.fillText(line, 0, top); top += p.lead;
+            if (top >= bottom) break;
+            line = word;
+          } else line = next;
+        }
+        if (line && top < bottom) g.fillText(line, 0, top);
+        top += p.lead;
+      }
+    }
     g.restore();
   }
   function miniPaint({ k, parts }, images) {
@@ -5173,7 +5360,7 @@
     });
     return canvas;
   }
-  const fontsReady = parts => !doc.fonts?.check || parts.every(p => !p.text || doc.fonts.check(`20px ${p.family}`));
+  const fontsReady = parts => !doc.fonts?.check || parts.every(p => !p.text || doc.fonts.check(p.font));
   // Made at once when every picture of it is decoded already (a step: its cards are drawn whole in its first frame); else later.
   function miniNow(cs) {
     const key = miniKey(cs);
@@ -5201,7 +5388,7 @@
       const { parts } = made;
       const images = await Promise.all(parts.map(p => (p.url ? loaded(p.url) : null)));
       if (parts.some((p, i) => p.url && !images[i])) return null;
-      if (doc.fonts?.load) await Promise.race([Promise.all([...new Set(parts.filter(p => p.text).map(p => `20px ${p.family}`))].map(font => doc.fonts.load(font).catch(() => {}))), new Promise(done => setTimeout(done, 1500))]);
+      if (doc.fonts?.load) await Promise.race([Promise.all([...new Set(parts.filter(p => p.text).map(p => p.font))].map(font => doc.fonts.load(font).catch(() => {}))), new Promise(done => setTimeout(done, 1500))]);
       const canvas = miniPaint(made, images); if (!canvas) return null;
       if (run === miniRun) miniKeep(key, canvas);
       return canvas;
@@ -5397,7 +5584,7 @@
     const play = [], look = [], opts = [], auto = doc.querySelector('#auto_draw_cb');
     if (!watching() && !screenOf()) {
       if (!lastLay?.db) play.push(['Coin', () => call('coinE')], ['Die', () => call('dieE')], ['Token', () => call('tokenE', tokenEvent())],
-        ['Shuffle hand', () => { handOrder = []; call('shuffleHandE'); }], ['Show hand', () => call('showHandE')]);
+        ['Shuffle hand', () => { call('shuffleHandE'); }], ['Show hand', () => call('showHandE')]);
       play.push(['Sort hand', () => sortHand()]);
       if (doc.querySelector('.dblite-find-card')) play.push(['Find card', () => findCardPanel()]);
       opts.push([`Shuffle hand after a draw: ${autoShuffle ? 'on' : 'off'}`, () => { autoShuffle = !autoShuffle; try { localStorage.setItem('dblite-own-autoshuffle', autoShuffle ? 'on' : 'off'); } catch {} }]);
@@ -5450,7 +5637,7 @@
     if (defeat && nativeOn(defeat) && defeat.style.display !== 'none' && !watching()) { out.push(defeat); seen.add(duelLabel(defeat)); }
     for (const proxy of doc.querySelectorAll('#duel .button.proxy,#duel .dblite-solo-back,#duel .dblite-solo-replay')) {
       const label = proxy.textContent.trim(), r = proxy.getBoundingClientRect(), look = getComputedStyle(proxy);
-      if (!label || seen.has(label) || !r.width || look.display === 'none' || look.visibility === 'hidden' || proxy.matches(':disabled,.disabled') || /^Reset deck$/i.test(label)) continue;
+      if (!label || seen.has(label) || watching() && /^view replay$/i.test(label) || !r.width || look.display === 'none' || look.visibility === 'hidden' || proxy.matches(':disabled,.disabled') || /^Reset deck$/i.test(label)) continue;
       const top = doc.elementsFromPoint?.(r.left + r.width / 2, r.top + r.height / 2)?.find(n => n.closest('#duel'));
       // DuelingBook draws some buttons as a proxy under the real input of the same label: that input takes the click.
       const real = top && top !== proxy && top.matches('input') && top.value?.trim() === label ? top : null;
@@ -5458,7 +5645,25 @@
       if (real?.disabled) continue;
       seen.add(label); out.push(real || proxy);
     }
+    // A watcher's View Replay by its own id too, as Admit Defeat: the menu had no way to the replay after the duel (player report,
+    // 2026-12-02; DuelingBook's own screen shows it). Not in Solo, where #draw_btn reads View Replay all along under Spellspeed's tools.
+    const replay = watching() ? replayButton() : null;
+    if (replay && !seen.has(duelLabel(replay))) { seen.add(duelLabel(replay)); out.push(replay); }
     return out;
+  }
+  // DuelingBook's View Replay: its duelOver turns #draw_btn into "View Replay" and shows it, for duelists and watchers (client
+  // 2026-11-24); the button calls viewReplayE, which opens replay?id=duelId (a duelist's own copy: userId-duelId). A watcher's
+  // next game hides it again.
+  function replayButton() {
+    const b = doc.getElementById('draw_btn');
+    if (!b || !/^view replay$/i.test(duelLabel(b)) || !nativeOn(b) || b.hidden || b.style.display === 'none') return null;
+    // touch.js hides the input with a class. DuelingBook's own hide() still sets inline display.
+    return b.classList.contains('dbetter-phone-hidden') || nativeShown(b) ? b : null;
+  }
+  function viewReplay(node) { if (typeof window.viewReplayE === 'function') call('viewReplayE'); else pressDb(node); }
+  function viewWatchedReplay() {
+    const b = replayButton();
+    if (b) viewReplay(b); else updateEndCard();
   }
   function moreMenu(anchor) {
     let home = 8;
@@ -5767,7 +5972,7 @@
   const catalogMade = new Map();
   function catalogFront(card) {
     const key = `${card?.id}|${card?.name}`, had = catalogMade.get(key);
-    if (had) return had.cloneNode(true);
+    if (had) return fitPrintSoon(had.cloneNode(true));
     const front = window.newCardFront?.();
     if (typeof front?.initializeFromData !== 'function') return null;
     front.initializeFromData(card);
@@ -5776,7 +5981,7 @@
     node.querySelectorAll('img').forEach(img => { img.loading = 'eager'; });
     if (catalogMade.size >= 240) catalogMade.delete(catalogMade.keys().next().value);
     catalogMade.set(key, node.cloneNode(true));
-    return node;
+    return fitPrintSoon(node);
   }
   function catalogFace(card, width, wait = false, offscreen = false) {
     try {
@@ -5814,7 +6019,7 @@
     // the room). Text and stats keep their size.
     const art = count === 1 && lastLay?.mode === 'wide' ? 0.7 : 1;
     const w = Math.round(Math.min(width, innerHeight * 0.36 * 813 / 1185 / (lastLay?.ui || 1)) * art), face = item.data ? catalogFace(item.data, w) : faceCopy({ id: item.id }, w, 'insp');
-    if (face) { const frame = el('div', 'od-bigcard'); frame.style.width = `${w}px`; frame.style.height = `${Math.round(w * 1185 / 813)}px`; frame.append(face); if (card) bigFinish(frame, card, w); pane.append(frame); }
+    if (face) { const frame = el('div', 'od-bigcard'); frame.style.width = `${w}px`; frame.style.height = `${Math.round(w * 1185 / 813)}px`; frame.dataset.w = w; frame.dataset.max = Math.round(width); frame.append(face); if (card) bigFinish(frame, card, w); pane.append(frame); }
     else { const img = el('img', 'big'); img.alt = ''; if (card && setImg(img, artOf(card))) pane.append(img); }
     if (item.from) { const b = el('button', 'od-x od-back', '‹'); b.type = 'button'; b.title = `Back to “${item.from.title}”`; b.addEventListener('click', event => { event.stopPropagation(); openRef(item.from, 0); }); top.append(b); }
     top.append(el('h3', '', info.name)); if (index === 1) top.append(closeB());
@@ -5842,16 +6047,258 @@
     frame.addEventListener('pointerleave', () => { frame.style.removeProperty('--mx'); frame.style.removeProperty('--my'); });
   }
   const paneKept = new Map();
+  // ---------- The card read on the left fits its column (user, 2026-12-02: "the text doesn't fit the card text box, nowhere, for most
+  // cards"; "Assault Blackwing - Kusanagi the Gathering Storm" did not fit either). Measured once per card shown and once per size of
+  // the column (the Watcher opened or closed, the window or the column resized), never in a loop: a ResizeObserver on the panel, whose
+  // own size the fit never changes.
+  const NAME_MIN = 0.65, TEXT_FLOOR = 11, ART_LINES = 5, ART_RATIO = 1185 / 813;
+  // The name: one line, smaller down to 65 % of its size; longer still, two lines at 65 %. Never cut, never "…".
+  function nameFit(base, room, need) {
+    if (!(room > 0) || !(need > room + 0.5)) return { size: base, wrap: false };
+    const k = room / need;
+    if (k >= NAME_MIN) return { size: Math.max(base * NAME_MIN, Math.floor(base * k * 0.98 * 4) / 4), wrap: false };
+    return { size: Math.round(base * NAME_MIN * 4) / 4, wrap: true };
+  }
+  // The text: its size while it fits, else smaller down to a readable floor (`fits(size)` lays it out at that size: one layout per
+  // call, at most six), else the floor and its box scrolls.
+  function textFit(base, floor, fits) {
+    if (fits(base)) return { size: base, scroll: false };
+    if (floor >= base || !fits(floor)) return { size: Math.min(base, floor), scroll: true };
+    let lo = floor, hi = base;
+    for (let i = 0; i < 4; i++) {
+      const mid = Math.round((lo + hi) * 2) / 4;
+      if (mid <= lo || mid >= hi) break;
+      if (fits(mid)) lo = mid; else hi = mid;
+    }
+    return { size: lo, scroll: false };
+  }
+  // The picture of one card read in the wide view: with the Watcher beside it, as it was (70 % of the column's room, the Watcher
+  // takes the rest); without it, as large as the column allows while the text keeps five lines (`reserve`: name, stats and those
+  // lines), never smaller than before. Card proportions kept.
+  function artFit({ today, max, room, reserve, watcher }) {
+    if (watcher || !(room > 0)) return today;
+    return Math.max(today, Math.min(max || today, Math.floor((room - reserve) / ART_RATIO)));
+  }
+  // The text printed on a card's picture: DuelingBook fits it (setCardText, setText) only on cards it draws on its own page; every copy
+  // made off the page (the hand, the field, lists, flights, the panel, the catalog's, a replay's pictures) kept the full size and ran
+  // past the text box, and long names were cut (user, 2026-12-02: "nowhere, for most cards"). DuelingBook's own steps, written here
+  // (rewind.js swaps setCardText for a collector while it records). A front is 813 x 1185 at every size on screen (each face scales it by
+  // transform), so one fit per printed content serves every copy and size: kept by content and written on a new copy without reading
+  // anything. Content not fitted yet is measured on a copy without pictures, off the view, in one idle job (never in a hover or a frame).
+  const PRINT_TEXT = '.effect_txt', PRINT_PEND = '.card_pendulum_effect_txt', PRINT_LINES = '.name_txt,.name2_txt,.type_txt';
+  const PRINT_PARTS = `${PRINT_TEXT},${PRINT_PEND},${PRINT_LINES}`, PRINT_KEEP = ['fontSize', 'lineHeight', 'width', 'transform', 'transformOrigin', 'whiteSpace'];
+  const printFits = new Map(), printFitted = new WeakSet(), printWait = new Map();
+  let printJob = 0, printProbe = null, printFontsWaited = false;
+  const printParts = front => [...front.querySelectorAll(PRINT_PARTS)];
+  // What the fit depends on: each part's class, starting inline style (box, display) and text.
+  const printKey = parts => parts.map(n => `${n.className}~${n.style.cssText}~${n.textContent}`).join('\u0001');
+  function printPut(front, parts, fit) {
+    if (fit.length !== parts.length) return false;
+    parts.forEach((n, i) => Object.assign(n.style, fit[i])); printFitted.add(front);
+    return true;
+  }
+  function printKeep(key, parts) {
+    if (printFits.size >= 3000) printFits.delete(printFits.keys().next().value);
+    printFits.set(key, parts.map(n => Object.fromEntries(PRINT_KEEP.map(k => [k, n.style[k] || '']))));
+  }
+  // A measure taken before the card fonts are in would stay wrong all night: kept only once they are.
+  function printFontsIn(front) {
+    if (printFontsWaited || typeof doc.fonts?.check !== 'function') return true;
+    for (const n of front.querySelectorAll(`${PRINT_TEXT},.name_txt`)) {
+      const look = getComputedStyle(n), font = `${look.fontStyle} ${look.fontWeight} 20px ${look.fontFamily}`;
+      try { if (look.fontFamily && !doc.fonts.check(font)) return font; } catch { /* a font string the browser cannot read: no wait */ }
+    }
+    return true;
+  }
+  // DuelingBook's steps on several fronts at once: each step writes them all, then one read for all (one layout a step). setCardText:
+  // 29 px / 1; 24 px / 1.04; 697 px wide, 98 % wide; 21 px / 680 px / 1; 19; 16.5; then 1 px less at a time. A Pendulum effect:
+  // size - 1, line height size + 1. One-line texts (setText): no wrap, squeezed to their width. Returns per front: measured or not.
+  function printSteps(fronts) {
+    const texts = [], pends = [], lines = [], seen = fronts.map(() => false);
+    fronts.forEach((front, i) => {
+      const text = front.querySelector(PRINT_TEXT), pend = front.querySelector(PRINT_PEND);
+      if (text?.textContent && text.style.display !== 'none') texts.push([text, i]);
+      if (pend?.textContent && pend.style.display !== 'none') pends.push([pend, i]);
+      for (const n of front.querySelectorAll(PRINT_LINES)) if (n.textContent && n.style.display !== 'none') lines.push([n, i]);
+    });
+    const set = (list, s) => { for (const [n] of list) Object.assign(n.style, typeof s === 'function' ? s(n) : s); };
+    const still = list => { const over = list.map(([n]) => n.scrollHeight > n.clientHeight); return list.filter((x, k) => over[k]); };
+    set(lines, { whiteSpace: 'nowrap', transform: 'scaleX(1)' }); set(texts, { fontSize: '29px', lineHeight: '1' });
+    // The first read lays out everything written above.
+    const wide = lines.map(([n, i]) => { const w = n.clientWidth; if (w > 0) seen[i] = true; return [w, n.scrollWidth]; });
+    for (const [n, i] of texts) if (n.clientHeight > 0) seen[i] = true;
+    let left = still(texts);
+    let pend = still(pends.filter(([n]) => n.clientHeight > 0));
+    lines.forEach(([n], k) => { const [w, full] = wide[k]; if (w > 0 && full > w) { n.style.transform = `scaleX(${w / full})`; n.style.transformOrigin = 'top left'; } });
+    set(left, { fontSize: '24px', lineHeight: '1.04' }); left = still(left);
+    set(left, { width: '697px', transform: 'matrix(0.98, 0, 0, 1, 0, 0)' }); left = still(left);
+    set(left, { fontSize: '21px', width: '680px', lineHeight: '1', transform: '' }); left = still(left);
+    set(left, { fontSize: '19px' }); left = still(left);
+    set(left, { fontSize: '16.5px' }); left = still(left);
+    for (let k = 0; left.length && k < 50; k++) { set(left, n => ({ fontSize: `${parseInt(n.style.fontSize, 10) - 1}px` })); left = still(left.filter(([n]) => parseInt(n.style.fontSize, 10) > 4)); }
+    for (let k = 0; pend.length && k < 24; k++) { set(pend, n => { const size = parseFloat(n.style.fontSize) || 25; return { lineHeight: `${size + 1}px`, fontSize: `${size - 1}px` }; }); pend = still(pend.filter(([n]) => (parseFloat(n.style.fontSize) || 25) > 8)); }
+    return seen;
+  }
+  // The card panel's picture: fitted at once (it is read right away), in place once it is laid out; the fit is kept for every copy after.
+  function fitPrint(front) {
+    if (!front || printFitted.has(front)) return;
+    const parts = printParts(front);
+    if (!parts.length) return;
+    const key = printKey(parts), had = printFits.get(key);
+    if (had && printPut(front, parts, had)) return;
+    if (!front.querySelector(PRINT_TEXT)?.clientHeight && !front.querySelector('.name_txt')?.clientWidth) return;
+    printFitted.add(front);
+    if (printSteps([front])[0] && printFontsIn(front) === true) printKeep(key, parts);
+  }
+  // Any other copy: the kept fit written at once (no read), else fitted with the next idle job. Returns the front.
+  function fitPrintSoon(front) {
+    if (!front || printFitted.has(front)) return front;
+    const parts = printParts(front);
+    if (!parts.length) return front;
+    const key = printKey(parts), had = printFits.get(key);
+    if (had && printPut(front, parts, had)) return front;
+    let wait = printWait.get(key);
+    if (!wait) {
+      // Measured on a copy taken now, as it starts (its pictures out: they play no part in the text's box).
+      const sample = front.cloneNode(true);
+      for (const img of sample.querySelectorAll('img,canvas')) img.remove();
+      printWait.set(key, wait = { sample, fronts: [], tries: 0 });
+    }
+    if (wait.fronts.length < 24) wait.fronts.push(front);
+    if (printWait.size > 400) printWait.delete(printWait.keys().next().value);
+    printSoon();
+    return front;
+  }
+  function printSoon(ms = 0) {
+    if (printJob) return;
+    printJob = 1;
+    const run = () => { printJob = 0; printMeasure(); };
+    if (ms) setTimeout(run, ms); else if (window.requestIdleCallback) window.requestIdleCallback(run, { timeout: 300 }); else setTimeout(run, 30);
+  }
+  function printMeasure() {
+    if (!printWait.size) return;
+    if (!root?.isConnected) { printWait.clear(); return; }
+    const batch = [];
+    for (const [key, wait] of printWait) {
+      const had = printFits.get(key);
+      if (had) { printWait.delete(key); for (const f of wait.fronts) printPut(f, printParts(f), had); continue; }
+      batch.push([key, wait, wait.sample.cloneNode(true)]);
+      if (batch.length >= 16) break;
+    }
+    if (!batch.length) return;
+    if (!printProbe) { printProbe = el('div', 'od-minihost od-printprobe'); printProbe.setAttribute('aria-hidden', 'true'); }
+    if (printProbe.parentNode !== root) root.append(printProbe);
+    printProbe.replaceChildren(...batch.map(b => b[2]));
+    const seen = printSteps(batch.map(b => b[2]));
+    let font = true, later = false;
+    batch.forEach(([key, wait, copy], i) => {
+      // Not laid out (the view hidden): tried again a little later, a few times.
+      if (!seen[i]) { if (++wait.tries > 5) printWait.delete(key); else later = true; return; }
+      const fonts = printFontsIn(copy);
+      if (fonts !== true) { font = fonts; return; }
+      const parts = printParts(copy);
+      printKeep(key, parts); printWait.delete(key);
+      const fit = printFits.get(key);
+      // One write phase for every copy waiting for this content.
+      for (const f of wait.fronts) printPut(f, printParts(f), fit);
+    });
+    printProbe.replaceChildren();
+    if (font !== true) {
+      // The card fonts are not in yet: measured again once they are (or after 3 s whatever happens).
+      Promise.race([doc.fonts.load(font).catch(() => {}), new Promise(done => setTimeout(done, 3000))]).then(() => { printFontsWaited = true; printSoon(); });
+    } else if (printWait.size) printSoon(later ? 1000 : 0);
+  }
+  // The Watcher stands in the left column (watch.js mounts it there and marks the column): read from classes only, no layout.
+  const watcherBeside = () => !!shell?.left?.classList.contains('od-w-on') && !!shell.left.querySelector(':scope>.od-w:not([hidden])');
+  // The column's size, kept by its ResizeObserver (read there, after layout): a hovered card's panel does not read it again.
+  let panelSeen = null, inspSize = '';
+  // What a fitted panel row was fitted for: the column's size, the Watcher beside it, the look and theme (their fonts).
+  const panelRoom = size => `${size}|${watcherBeside() ? 'w' : ''}|${JSON.stringify(root?.dataset || {})}|${doc.documentElement.dataset.dbetterTheme || ''}`;
+  function fitPanel(row) {
+    if (!shell || !row?.isConnected || row.parentNode !== shell.insp) return;
+    if (!panelSeen && typeof ResizeObserver === 'function') {
+      panelSeen = new ResizeObserver(() => { inspSize = `${shell.insp.clientWidth}x${shell.insp.clientHeight}`; const now = shell.insp.querySelector(':scope>.od-panes'); if (now && now.dataset.fitAt !== panelRoom(inspSize)) fitPanel(now); });
+      panelSeen.observe(shell.insp);
+    }
+    const panes = [...row.children].filter(n => n.classList.contains('od-pane'));
+    for (const front of row.querySelectorAll('.od-bigcard .cardfront')) fitPrint(front);
+    const size = inspSize || `${shell.insp.clientWidth}x${shell.insp.clientHeight}`, room = panelRoom(size);
+    // A kept row (paneKept: hovering back onto a card) already fitted for this room: nothing to measure (fitPanel was 45 ms a card
+    // crossed at 4x CPU, all layout reads, on every pass over the same hand: hover re-measure 2026-12-02).
+    if (row.dataset.fitAt === room) return;
+    const [width, height] = size.split('x').map(Number);
+    row.dataset.fitAt = room;
+    if (!height) return;
+    // Names first (one layout for all), then the picture, then the text in the room left.
+    const names = row.querySelectorAll('.od-pane h3');
+    for (const h3 of names) { h3.style.fontSize = ''; h3.classList.add('od-1line'); }
+    const asked = [...names].map(h3 => [parseFloat(getComputedStyle(h3).fontSize) || 15, h3.clientWidth, h3.scrollWidth]);
+    names.forEach((h3, i) => { const [base, room, need] = asked[i], fit = nameFit(base, room, need); if (fit.size !== base) h3.style.fontSize = `${fit.size}px`; h3.classList.toggle('od-1line', !fit.wrap); h3.dataset.fit = fit.wrap ? 'wrap' : fit.size !== base ? 'shrunk' : 'fits'; });
+    const one = panes.length === 1 && !row.classList.contains('two');
+    for (const pane of panes) {
+      const text = pane.querySelector(':scope>.od-text');
+      if (!text) continue;
+      text.style.fontSize = ''; text.style.maxHeight = '';
+      const base = parseFloat(getComputedStyle(text).fontSize) || 13;
+      const frame = one ? pane.querySelector(':scope>.od-bigcard[data-w]') : null;
+      let w = 0;
+      const sizeArt = to => {
+        if (!to || Math.abs(to - frame.offsetWidth) <= 0.5) return;
+        frame.style.width = `${to}px`; frame.style.height = `${Math.round(to * ART_RATIO)}px`;
+        const face = frame.querySelector(':scope>.face'); if (face) scaled(face, to);
+        if (frame.style.getPropertyValue('--cw')) frame.style.setProperty('--cw', `${to}px`);
+      };
+      if (frame) {
+        const today = Number(frame.dataset.w) || 0, top = pane.querySelector(':scope>.top'), stats = pane.querySelector(':scope>.od-stats');
+        const reserve = (top?.offsetHeight || 0) + (stats?.offsetHeight || 0) + ART_LINES * base * 1.45 + 3 * 6 + 4;
+        w = artFit({ today, max: Math.min(Number(frame.dataset.max) || today, pane.clientWidth || width), room: pane.clientHeight, reserve, watcher: watcherBeside() });
+        sizeArt(w);
+        frame.dataset.art = w > today ? 'grown' : 'kept';
+      }
+      // One card: its text box scrolls under the picture; two: the pane does, as before.
+      const box = one ? text : pane, fits = size => { text.style.fontSize = `${size}px`; return box.scrollHeight <= box.clientHeight + 1; };
+      let fit = textFit(base, Math.min(base, TEXT_FLOOR), fits);
+      // Still too long at the floor (the Watcher beside it: a box of a few lines): the picture gives up height first, down to 55 % of
+      // its size, then the text may go to 10 px; only then the box scrolls (user, 2026-12-02: the text must fit).
+      if (fit.scroll && frame && w) {
+        const less = shortArt(w, frame.offsetHeight, box.scrollHeight - box.clientHeight);
+        if (less < w) { sizeArt(less); frame.dataset.art = 'shrunk'; fit = textFit(Math.min(base, TEXT_FLOOR), Math.min(base, TEXT_FLOOR), fits); }
+      }
+      if (fit.scroll) fit = { size: Math.min(base, TEXT_LAST), scroll: !fits(Math.min(base, TEXT_LAST)) };
+      text.style.fontSize = fit.size === base ? '' : `${fit.size}px`;
+      text.dataset.fit = fit.scroll ? 'scroll' : fit.size !== base ? 'shrunk' : 'fits';
+      // A box that scrolls ends on a whole line (never half a line cut at its foot).
+      if (fit.scroll && one) { const end = wholeLines(text); if (end) text.style.maxHeight = `${end}px`; }
+    }
+  }
+  // The picture's width once it gives `need` px of height to the text: never under ART_MIN of its height (card proportions kept).
+  const ART_MIN = 0.55, TEXT_LAST = 10;
+  function shortArt(w, h, need) {
+    if (!(w > 0) || !(need > 0)) return w;
+    const height = h || w * ART_RATIO, to = Math.max(height * ART_MIN, height - need - 2);
+    return Math.max(1, Math.floor(to / ART_RATIO));
+  }
+  // The height of a scrolling text box that shows only whole lines: the foot of the last line box seen in full (one read).
+  function wholeLines(box) {
+    try {
+      box.scrollTop = 0;
+      const top = box.getBoundingClientRect().top, room = box.clientHeight, range = doc.createRange(); range.selectNodeContents(box);
+      const k = box.offsetHeight ? box.getBoundingClientRect().height / box.offsetHeight : 1;
+      let end = 0;
+      for (const r of range.getClientRects()) { const foot = (r.bottom - top) / (k || 1); if (r.height > 0 && foot <= room + 0.5 && foot > end) end = foot; }
+      return end > 0 && end < room - 0.5 ? Math.ceil(end) : 0;
+    } catch { return 0; }
+  }
   function inspectorContent(target, big = true) {
     if (target === shell?.insp && root?.dataset.layout === 'db') return target;
     if (shell && target === shell.insp && (pair || inspect?.id)) {
       const items = pair ? [pair.a, pair.b].filter(Boolean) : [{ id: inspect.id }];
       const seen = items.map(i => i.id ? [i.id, frontOf({ id: i.id }), !!findCard(i.id) && canSee(findCard(i.id)), paneFinish(findCard(i.id))] : [i.title || '', i.data?.id || '', i.list?.length || 0]);
-      const sig = JSON.stringify([seen, lastLay?.left, innerHeight, list(window.Cards).length]);
+      const sig = JSON.stringify([seen, lastLay?.left, innerHeight, list(window.Cards).length, watcherBeside()]);
       if (target.dataset.sig === sig && target.firstElementChild) return target;
       const room = lastLay?.left ? lastLay.left / (lastLay.ui || 1) - 8 : target.clientWidth || 300, width = items.length > 1 ? Math.max(90, Math.min(150, room * 0.36)) : Math.max(90, room);
       const full = `${sig}|${[config.effectText, config.effectOcg, config.effectColors, !!window.SpellspeedEffectText, splitText()].join()}|${G.duelId}`, again = paneKept.get(full);
-      if (again && [...again.querySelectorAll('.od-bigcard')].every(box => box.querySelector(':scope>.face'))) { paneKept.delete(full); paneKept.set(full, again); target.replaceChildren(again); target.dataset.sig = sig; return target; }
+      if (again && [...again.querySelectorAll('.od-bigcard')].every(box => box.querySelector(':scope>.face'))) { paneKept.delete(full); paneKept.set(full, again); target.replaceChildren(again); target.dataset.sig = sig; fitPanel(again); return target; }
       // The faces shown now are let go of first (nothing is painted in between): a pane for the same card takes its decoded face back
       // instead of a new copy that is blank until its pictures are decoded.
       const before = [...target.childNodes]; target.replaceChildren();
@@ -5860,6 +6307,7 @@
       if (panes.every(Boolean)) {
         const row = el('div', `od-panes${items.length > 1 ? ' two' : ''}`); row.append(...panes);
         target.replaceChildren(row); target.dataset.sig = sig;
+        fitPanel(row);
         paneKept.set(full, row); if (paneKept.size > 24) paneKept.delete(paneKept.keys().next().value);
         return target;
       }
@@ -5907,7 +6355,7 @@
     const box = peekBox = el('div', 'od-peekcard'), w = 210;
     if (item.data) { const face = catalogFace(item.data, w); if (face) { const frame = el('div', 'od-bigcard'); frame.style.width = `${w}px`; frame.style.height = `${Math.round(w * 1185 / 813)}px`; frame.append(face); box.append(frame); } box.append(el('b', '', item.data.name), el('span', 'st', catalogStats(item.data))); const text = el('div', 'tx'); text.append(...linkedText(String(item.data.effect || ''), 0, item.data.name).childNodes); box.append(text); }
     else { box.append(el('b', '', `“${item.title}” · ${item.list?.length || 0}`)); for (const c of (item.list || []).slice(0, 10)) { const line = el('span', 'st row'); line.append(thumb(c), c.name); box.append(line); } if (item.list?.length > 10) box.append(el('span', 'st', `and ${item.list.length - 10} more: click`)); }
-    root.append(box);
+    root.append(box); fitPrint(box.querySelector('.od-bigcard .cardfront'));
     const r = node.getBoundingClientRect(), b = box.getBoundingClientRect(), left = shell.left.getBoundingClientRect().right + 8;
     box.style.left = `${Math.round(Math.min(innerWidth - b.width - 8, Math.max(left, 8)))}px`; box.style.top = `${Math.round(Math.max(8, Math.min(innerHeight - b.height - 8, r.top - 60)))}px`;
   }
@@ -5938,6 +6386,7 @@
     layer.opener = anchor || null;
     if (!dbLook() && lastLay && (extraClass.includes('od-phasemenu') || extraClass === 'od-list')) {
       layer.classList.add('od-scaled-menu');
+      if (extraClass === 'od-list' && anchor?.closest('.od-cell,.od-arc,.od-viewer')) layer.classList.add('od-field-actions');
       layer.style.setProperty('--cw', `${lastLay.cw}px`);
     }
     if (shell?.pop) hide(shell.pop, true); // the hover text gives way to it (hoverPop)
@@ -5950,7 +6399,9 @@
       // second column when that still fits beside the card (B1 #5, 2026-11-27).
       // The DuelingBook look: as wide as the card, its foot on the card's top edge (DuelingBook's own card menu, measured 2026-11-27).
       if (r && place === 'db') {
-        layer.style.minWidth = `${Math.min(innerWidth - 16, Math.round(r.width))}px`;
+        // Exactly as wide as the card (DuelingBook sets its menu's width to the card's: a longer entry wraps onto a taller row, never
+        // widens the menu). As a minimum only, a field card's menu grew to its longest entry, about twice the card (user, 2026-12-02).
+        layer.style.width = `${Math.min(innerWidth - 16, Math.round(r.width))}px`;
         // A hand card stays raised while its menu is open (user, 2026-11-28: it went down when the pointer reached the menu); the menu
         // stands on the raised card wherever its rise is at the moment (it eases up).
         let top = r.top;
@@ -6029,9 +6480,12 @@
     if (phone) { const chip = el('span', 'chip'); setBg(chip, artOf(card)); head.append(chip); }
     head.append(el('b', '', nameOf(card) || 'Card')); if (!db) box.append(head);
     if (!entries.length) box.append(el('p', 'od-hint', typeof window.menu_reason === 'string' && window.menu_reason ? window.menu_reason : 'DuelingBook offers no play for this card now.'));
+    // The DuelingBook look names a small card's plays as DuelingBook does (its showMenu, for a card drawn under a fifth of its size:
+    // every card but those in the hand), so they fit a menu as wide as the card.
+    const short = db && !anchor?.closest?.('.od-hand');
     const rows = entries.map(entry => ({ code: entry.data, make: () => {
       const row = el('div', 'od-act'); row.dataset.play = entry.data;
-      const b = btn(entry.label, () => { closeLayer(); act(card, entry.data, entry.label); }); b.dataset.play = entry.data;
+      const b = btn(short && DB_SHORT[entry.label] || entry.label, () => { closeLayer(); act(card, entry.data, entry.label); }); b.dataset.play = entry.data;
       row.append(b);
       if (phone && !cardInfo(card).onField && (MONSTER_PLAYS.includes(entry.data) || SPELL_PLAYS.includes(entry.data))) {
         const mini = el('div', 'od-mini');
@@ -6535,6 +6989,8 @@
         return true;
       } }) && coming && !coming.sent) dropDraw(coming);
   }
+  // DuelingBook's short names on a small card's menu (its showMenu, 2026-11-24 client).
+  const DB_SHORT = { 'S. Summon ATK': 'SS ATK', 'S. Summon DEF': 'SS DEF', 'To Graveyard': 'To Grave', 'To Top of Deck': 'To T. Deck', 'To Bottom of Deck': 'To B. Deck' };
   const PILE_LABELS = { 'Draw card': 'Draw 1 card', 'Shuffle deck': 'Shuffle', Mill: 'Mill the top card', Banish: 'Banish the top card',
     'Banish FD': 'Banish the top card face-down', 'Show deck': 'Show your Deck', 'Show ED': 'Show your Extra Deck', 'View deck': 'View your Deck',
     'View ED': 'View your Extra Deck', 'Banish B': 'Banish the bottom card', 'Flip deck': 'Flip your Deck', 'Turn top card face-up': 'Turn the top card face-up',
@@ -6962,6 +7418,9 @@
       root.querySelectorAll('.hot').forEach(node => node.classList.remove('hot'));
       if (hot) root.querySelector(`[data-spot="${hot}"]`)?.classList.add('hot');
       d.hot = hot;
+      // Over a pile it would go into face-down, a copy showing its face turns over there, and back as it leaves it (dragTurn).
+      const down = !!hot && d.source?.kind !== 'deck' && canSee(d.source?.card) && downInto(d.lit.get(hot), hot);
+      if (down !== !!d.down) { d.down = down; dragTurn(d, down); }
     }
   }
   function clearDrag(rect = null) {
@@ -6978,7 +7437,7 @@
     // Looked up before the open list comes back over the board (a card dragged out of it landed on the list itself).
     const key = spotAt(event), ghostRect = drag?.ghost.getBoundingClientRect(), gapAt = handGap, d = clearDrag(ghostRect);
     dropAt = gapAt;
-    dropRect = d && ghostRect ? { id: String(d.id), r: ghostRect, at: Date.now() } : null;
+    dropRect = d && ghostRect ? { id: String(d.id), r: ghostRect, at: Date.now(), down: !!d.down } : null;
     suppressClickUntil = Date.now() + 350;
     if (key && d.lit.get(key) === 'order') reorderHand(d.id, gapAt ?? handIndexAt(event.clientX));
     else if (key && d.lit.has(key)) finishDrop(d.source, key, modsOf(event), event.clientX, event.clientY);
@@ -7273,8 +7732,16 @@
   // The card read now; a card opened under it (a name in a text) stays until it is closed.
   let reading = null;
   function readHere(item) { reading = item; pair = pair?.b ? { a: item, b: pair.b } : item.id ? null : { a: item, b: null }; }
-  // The card under the pointer is read once per frame, however many it passed over.
-  const overSoon = eachFrame(event => { try { withBoard(() => readUnder(event)); } catch (error) { warn(error); } });
+  // The card under the pointer is read once per frame, however many it passed over, just after that frame is painted: read inside the
+  // frame, the card panel (fitPanel: 12 ms a card, 50 ms at 4x CPU) held back the paint of the hand card the pointer had just reached
+  // (pointer event to next paint 152-184 ms at 4x CPU, 56-80 after; fix-hover 2026-12-02), as the DuelingBook look's menu did (fb4-hover).
+  // Waiting one more frame was slower (Spellspeed look's rise first seen 206-214 ms at 4x, 121 with this). A read still waiting when the
+  // pointer leaves is dropped.
+  let overTurn = 0;
+  const overSoon = eachFrame(event => {
+    const turn = ++overTurn;
+    afterPaint(() => { if (turn === overTurn) try { withBoard(() => readUnder(event)); } catch (error) { warn(error); } });
+  });
   function onPointerOver(event) {
     if (event.pointerType && event.pointerType !== 'mouse' || drag) return;
     if (event.target.closest?.('.od-card')?.contains(event.relatedTarget)) return;
@@ -7294,7 +7761,7 @@
   }
   function onPointerOut(event) {
     if (phoneMode() || hasInspector() || event.target.closest?.('.od-card')?.contains(event.relatedTarget)) return;
-    overSoon.drop();
+    overSoon.drop(); overTurn++;
     const node = event.target.closest?.('.od-card');
     if (node && !node.contains(event.relatedTarget)) hoverPop(event, null);
   }
@@ -7860,16 +8327,6 @@
       const node = dbFx({ x, y, w, h }, total, frames); if (node) setBg(node, back); else return;
     }
   }
-  // A hand shuffle: its cards go to the middle in 0.25 s and back in 0.25 s, straight (DuelingBook's shuffleHand).
-  function dbShuffleHand(hand, own) {
-    const b = hand?.getBoundingClientRect?.(); if (!b?.width) return;
-    const S = speed(); if (!S) return;
-    for (const node of hand.querySelectorAll(':scope>.od-card')) {
-      const r = node.getBoundingClientRect(), dx = b.left + b.width / 2 - r.left - r.width / 2, base = node.style.transform;
-      const f = x => own ? { transform: `${base} translate(${x}px,0px)` } : { translate: `${x}px 0px` };
-      node.animate?.([f(0), { ...f(dx), offset: 0.5 }, f(0)], { duration: DBM.shuffle * 2 * S, easing: M.io, composite: own ? 'replace' : 'add' });
-    }
-  }
   // Life Points: the number counts to its new value in 1 s (Expo.easeOut), every 42 ms; no amount flies.
   function dbLife(changes) {
     for (const { who, d } of changes) {
@@ -7907,18 +8364,117 @@
       node.dataset.who = who; node.style.rotate = turn; setBg(node, back);
     }
   }
-  function shuffleHandEffect(p) {
-    const who = sideOf(p), hand = who && !calm() && shell.stage.querySelector(who === 'me' ? '.od-hand' : '.od-opphand'), b = hand?.getBoundingClientRect();
-    if (b?.width && dbMotion()) { dbShuffleHand(hand, who === 'me'); return; }
-    if (!b?.width || window.DBLiteSpace?.shuffleHand(hand)) return;
-    if (!decorated()) return;
-    const cards = [...hand.querySelectorAll(':scope>.od-card')], at = cards.map(node => node.getBoundingClientRect());
-    cards.forEach((node, i) => {
-      const r = at[i], dx = b.left + b.width / 2 - r.left - r.width / 2, lift = (i % 2 ? 1 : -1) * Math.min(14, b.height * 0.12);
-      const own = who === 'me', base = node.style.transform, f = (x, y, r) => own ? { transform: `${base} translate(${x}px,${y}px) rotate(${r}deg)` } : { translate: `${x}px ${y}px`, rotate: `${r}deg` };
-      node.animate?.([f(0, 0, 0), { ...f(dx * 0.55, 0, (i - cards.length / 2) * 0.6), offset: 0.38 }, { ...f(dx * 0.55 + lift * 0.6, lift * 0.4, 0), offset: 0.55 }, f(0, 0, 0)], { duration: M.t4 * speed(), easing: M.io, composite: own ? 'replace' : 'add' });
-    });
+  // ---------- A hand shuffle (user, 2026-12-02: "the shuffle puts cards in a position then moves them for no reason afterwards") ----------
+  // DuelingBook's shuffleHand2 / shuffleHand take its hand to the middle in 0.25 s, then number and order it anew (updateIDs, shuffle,
+  // organizeHand) and take it back. Ours has the same two halves. From DuelingBook's call the cards gather from where they are shown into
+  // a stack in the middle of the fan and stay there whatever redraw comes (the stack is a pose of its own, their slide transition is off
+  // meanwhile); once DuelingBook has its new order (new ids, or another order) and the view has drawn it, each card fans out from its own
+  // place in the stack to its new place. No frame shows the new order before the stack, nothing pops at the end (it did: the cards came
+  // back to their old places, then jumped to the new ones). Looks: DuelingBook's animations (straight, 0.25 s each way), Spellspeed's (a
+  // fanned stack and a small riffle, M.t4 in all), the 3D table's (space.js shuffleHand: gather and packets, then the spread).
+  const shufs = new Map(); // shufs: 'me' | 'opp' -> the shuffle shown
+  const handIds = p => list(p?.hand_arr).map(c => `${keyOf(c)}:${data(c, 'id')}`).join();
+  // A card's place in its fan, as placeHand (transform) and the opponent's strip (translate) write it.
+  const fanAt = (node, own) => { const m = (own ? /^\s*translate\((-?[\d.]+)px,\s*(-?[\d.]+)px\)/ : /^\s*(-?[\d.]+)px(?:\s+(-?[\d.]+)px)?/).exec(own ? node.style.transform : node.style.translate); return m ? [Number(m[1]), Number(m[2] || 0)] : null; };
+  // Its slide off while it is shuffled: a redraw meanwhile would start a CSS transition, which wins over the animation.
+  // A rule of the sheet (data-shuf), not the card's own style: a card's flight in (handArrivals) writes and clears its own list meanwhile.
+  const shufMute = node => { if (!node.dataset.shuf) node.dataset.shuf = '1'; };
+  const shufUnmute = node => { if (node.dataset.shuf) delete node.dataset.shuf; };
+  function shufflePlan(hand) {
+    if (dbMotion()) return { gather: DBM.shuffle, spread: DBM.shuffle, ease: M.io, off: 0, frames: (i, pose) => [{ ...pose(0, 0), offset: 1 }], start: (i, pose) => pose(0, 0) };
+    const space = window.DBLiteSpace?.shuffleHand?.(hand);
+    if (space) return space;
+    if (!decorated()) return null;
+    const lift = i => (i % 2 ? 1 : -1) * Math.min(14, (hand.offsetHeight || 0) * 0.12);
+    return { gather: M.t4 / 2, spread: M.t4 / 2, ease: M.io, off: 1.5,
+      frames: (i, pose, n) => [{ ...pose(0, 0, 0, (i - (n - 1) / 2) * 0.6), offset: 0.7 }, { ...pose(lift(i) * 0.6, lift(i) * 0.4), offset: 1 }],
+      start: (i, pose) => pose(lift(i) * 0.6, lift(i) * 0.4) };
   }
+  // Before DuelingBook's call: the gather, on the cards as they are shown. `ready`: the order shown is already the new one (a replay).
+  function shuffleStart(p, ready = false) {
+    const who = sideOf(p), hand = who && !calm() ? shell.stage.querySelector(who === 'me' ? '.od-hand' : '.od-opphand') : null;
+    const nodes = hand ? [...hand.querySelectorAll(':scope>.od-card')] : [], S = speed();
+    if (nodes.length < 2 || typeof nodes[0].animate !== 'function' || !S) return;
+    const own = who === 'me', plan = shufflePlan(hand), at = nodes.map(node => fanAt(node, own)), w = nodes[0].offsetWidth;
+    if (!plan || !w || at.some(v => !v)) return;
+    const xs = at.map(v => v[0]), cx = (Math.min(...xs) + Math.max(...xs) + w) / 2, sy = at.reduce((sum, v) => sum + v[1], 0) / at.length, n = nodes.length;
+    const poseAt = off => (x, y, z = 0, rz = 0, rx = 0) => {
+      const px = (cx - w / 2 + off + x).toFixed(1), py = (sy + y).toFixed(1);
+      return own ? { transform: `translate(${px}px,${py}px) rotate(${rz}deg)${plan.d3 ? ` translateZ(${z}px) rotateX(${rx}deg)` : ''}` } : { translate: `${px}px ${py}px${plan.d3 ? ` ${z}px` : ''}` };
+    };
+    // A shuffle still shown (two close together): its moves stay under the new gather, which starts where they are, and go at its spread.
+    const was = shufs.get(who), prior = was && was.hand === hand ? [...was.prior, ...was.runs] : [];
+    if (was) { clearTimeout(was.wait); clearTimeout(was.late); if (was.hand !== hand) for (const run of [...was.prior, ...was.runs]) try { run.cancel(); } catch {} }
+    const s = { who, p, hand, plan, n, poseAt, S, ids: handIds(p), cards: new Map(), runs: [], prior, ready, end: 0 };
+    shufs.set(who, s);
+    // Where each card is shown now, written out (the same transform functions as the stack's), its slide included: a card that just came to
+    // the hand re-placed the others, which still slide to their new slots (turning their slide off ends it there at once: seen live, the
+    // cards jumped up to 86 px). Read before the slides are turned off; a redraw during the gather (your own order given up) re-places the
+    // hand under it without moving its start. A card still flying in starts where its flight has it, at its size (seen live: left to its
+    // flight under the gather it shot 85 px past the stack); one whose place cannot be read so (a 3D pose of a shuffle before this one)
+    // starts from where its moves have it (no first keyframe).
+    const shown = nodes.map(node => {
+      const look = getComputedStyle(node);
+      if (!own) { const m = /^\s*(-?[\d.]+)px(?:\s+(-?[\d.]+)px)?/.exec(look.translate || node.style.translate); return m ? [, m[1], m[2] || '0'] : null; }
+      const t = look.transform && look.transform !== 'none' ? look.transform : node.style.transform, mx = /^matrix\(([^)]+)\)$/.exec(t);
+      if (!mx) return /^translate\((-?[\d.]+)px,\s*(-?[\d.]+)px\)(?:\s*rotate\(([^)]+)\))?$/.exec(t.trim());
+      const [a, b, , , e, f] = mx[1].split(',').map(Number);
+      const k = Math.hypot(a, b);
+      return !(k > 0.05) ? null : [, e.toFixed(2), f.toFixed(2), `${(Math.atan2(b, a) * 180 / Math.PI).toFixed(2)}deg`, Math.abs(k - 1) > 0.005 ? k.toFixed(3) : null];
+    });
+    nodes.forEach((node, i) => {
+      const pose = poseAt((i - (n - 1) / 2) * plan.off), frames = plan.frames(i, pose, n), m = shown[i];
+      s.cards.set(node, { i, pose }); shufMute(node);
+      const first = !m ? [] : [{ ...(own ? { transform: `translate(${m[1]}px,${m[2]}px) rotate(${m[3] || '0deg'})${plan.d3 ? ' translateZ(0px) rotateX(0deg)' : ''}${m[4] ? ` scale(${m[4]})` : ''}` } : { translate: `${m[1]}px ${m[2]}px${plan.d3 ? ' 0px' : ''}` }), ...(plan.first ? { easing: plan.first } : {}), offset: 0 }];
+      const z = node.style.zIndex || '0';
+      s.runs.push(node.animate([...first, ...frames], { duration: plan.gather * S, easing: plan.ease || 'linear', fill: 'forwards' }),
+        node.animate([{ zIndex: z }, { zIndex: z }], { duration: plan.gather * S, fill: 'forwards' })); // its depth too, until the spread
+    });
+    s.end = performance.now() + plan.gather * S; // from the gathers' own start (the reads above can take a moment)
+    // DuelingBook's order never came (or it is the same): the cards go back all the same.
+    s.late = setTimeout(() => { s.ready = true; shuffleSpread(s); }, plan.gather * S + 1500);
+    if (ready) shuffleSpread(s);
+  }
+  // After DuelingBook's call and its organizeHand: its new order is there once the ids or the order changed.
+  function shuffleCheck(p) {
+    for (const s of shufs.values()) if (s.p === p && !s.ready && handIds(p) !== s.ids) { s.ready = true; shuffleSpread(s); }
+  }
+  // The spread, once the cards are stacked: DuelingBook's order drawn, then each card from its place in the stack to its own.
+  function shuffleSpread(s) {
+    if (shufs.get(s.who) !== s || s.spread || !s.ready) return;
+    const left = s.end - performance.now();
+    if (left > 4) { clearTimeout(s.wait); s.wait = setTimeout(() => shuffleSpread(s), left); return; }
+    s.spread = true; clearTimeout(s.late);
+    try { redraw(); } catch (error) { warn(error); }
+    const hand = shell.stage.querySelector(s.who === 'me' ? '.od-hand' : '.od-opphand'), here = () => (hand === s.hand && hand.isConnected ? [...hand.querySelectorAll(':scope>.od-card')] : []);
+    const pose = node => { const had = s.cards.get(node); return s.plan.start(had ? had.i : s.n - 1, had ? had.pose : s.poseAt(0)); };
+    // A card that was not in the gather (it came to the hand meanwhile) waits in the stack, unseen, for the spread; one the redraw sent
+    // flying in from where it was (handArrivals) flies.
+    const fresh = node => !s.cards.has(node) && !node.classList.contains('arriving');
+    for (const node of here()) if (fresh(node) && typeof node.animate === 'function') { shufMute(node); s.runs.push(node.animate([{ ...pose(node), opacity: 0 }, { ...pose(node), opacity: 0 }], { duration: 1000, fill: 'forwards' })); }
+    // The spread from the next frame: the redraw can take a long frame (88 ms seen headless), and a spread started in it showed its first
+    // frame half way out.
+    const go = () => {
+      if (shufs.get(s.who) !== s) return;
+      const nodes = here();
+      for (const run of [...s.prior, ...s.runs]) try { run.cancel(); } catch {}
+      s.prior = []; s.runs = [];
+      const finish = () => { if (shufs.get(s.who) !== s) return; shufs.delete(s.who); for (const node of s.cards.keys()) shufUnmute(node); for (const node of nodes) shufUnmute(node); };
+      if (!nodes.length || typeof nodes[0].animate !== 'function') { finish(); return; }
+      // Its end is the card's own place (no last keyframe), whatever slot a redraw gives it meanwhile; a card that was not in the gather
+      // comes out of the stack, fading in.
+      s.runs = nodes.map(node => {
+        const had = s.cards.has(node), start = pose(node);
+        if (!had && node.classList.contains('arriving')) return null;
+        shufMute(node);
+        return node.animate(had ? [{ ...start, offset: 0 }] : [{ ...start, opacity: 0, offset: 0 }, { opacity: 1, offset: 0.35 }], { duration: s.plan.spread * s.S, easing: s.plan.spreadEase || s.plan.ease || 'linear' });
+      }).filter(Boolean);
+      Promise.all(s.runs.map(run => run.finished)).then(finish, finish);
+    };
+    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(go); else go();
+  }
+  // A Shuffle hand play of a replay: the new order is already drawn; gathered and fanned out again.
+  function shuffleHandEffect(p) { shuffleStart(p, true); }
   // The amount rises or falls from the number it changes.
   let lpShown = null;
   function lifeChange(snap) {
@@ -8439,6 +8995,7 @@
     const c = carried.get(node);
     if (!c) return;
     carried.delete(node);
+    unturn(c.ghost); // turned over on its way to the Extra Deck: its face again, wherever it goes now
     // The face it carried goes back to its card, if that card is still there without one (a card that arrived took it already).
     const home = () => { if (c.face?.parentElement === c.ghost && c.home?.isConnected && !c.home.querySelector(':scope>.face')) { if (c.scale) styled(c.face, '--s', c.scale); c.home.prepend(c.face); } };
     const strip = shell?.stage?.querySelector('.od-hand');
@@ -8454,10 +9011,15 @@
     if (!lastLay?.db || reduced() || !card?.[0] || !shownView) return;
     const to = spotNode(key)?.getBoundingClientRect(), id = String(data(card, 'id')).replace(/["\\]/g, '');
     const shown = [...root.querySelectorAll(`.od-card[data-card-id="${id}"]`)].at(-1), dropped = !!dropRect && Date.now() - dropRect.at < 60000 && dropRect.id === id, r = dropped ? dropRect.r : shown?.getBoundingClientRect();
+    const turned = dropped && dropRect.down === true; // dragged over its pile, it turned over there (dragTurn)
     dropRect = null;
     if (!to?.width || !r?.width || !canSee(card)) return;
     const waiting = carried.get(card[0]);
-    if (waiting?.wheel && placeOf(card) === waiting.from) { waiting.wheel = false; waiting.until = Date.now() + 4000; dropRect = null; return; }
+    if (waiting?.wheel && placeOf(card) === waiting.from) {
+      // The copy is already at the wheel's destination, including when space.js is holding it.
+      if (downInto(play, key)) turnDown(waiting.ghost, card, 0);
+      waiting.wheel = false; waiting.until = Date.now() + 4000; return;
+    }
     dropCarry(card[0]);
     const hand = key === 'me-hand', w = hand ? lastLay.handW : lastLay.cw, h = Math.round(w * RATIO), ghost = el('div', 'dblite-own-ghost sent');
     // The card's own face goes with it, its pictures drawn already (a fresh copy of DuelingBook's front flew blank for a frame:
@@ -8481,6 +9043,9 @@
     }
     fly();
     function fly() {
+      // Back to the Extra Deck or the Deck face-down: it turns over on its way and waits there as its sleeve (turnDown). DuelingBook decides
+      // by the play alone (downInto): To ED face-down (a Pendulum Monster too), To ED FU face-up; To T Deck / To B Deck face-down.
+      const down = downInto(play, key);
       if (face) { if (own) scaled(own, w); ghost.append(face); } else setBg(ghost, artOf(card));
       const count = hand ? [...shell.stage.querySelectorAll('.od-hand>.od-card')].filter(n => !heldAway(n)).length : 0;
       const index = Math.min(handAt ?? count, count); // A menu's To hand appends in DuelingBook's order.
@@ -8490,6 +9055,8 @@
       if (hand) ghost.style.boxSizing = 'border-box';
       if (face) dressLike(ghost, card, shown || null, !!own);
       ghost.dataset.play = play; // for the 3D table's own flight (space.js)
+      // The 3D table turns it over on its way (space.js hold); dragged over the pile, it turned there and comes as its sleeve.
+      if (down) { layBack(ghost, card); if (turned) turnDown(ghost, card, 0); }
       const held3d = !hand && space()?.hold(ghost, key, r);
       if (!held3d) doc.body.append(ghost);
       const dx = r.left + r.width / 2 - (x + w / 2), dy = r.top + r.height / 2 - (y + h / 2), s = Math.min(r.width, r.height) / w;
@@ -8498,8 +9065,13 @@
       // Set or banished face-down: it darkens on its way as your face-down cards are drawn (and turns sideways for a monster), so it lands
       // as it will lie (it landed face-up and upright, then popped: traced live).
       if (!held3d && set) { const dim = el('div', 'od-turndim'); ghost.append(dim); dim.animate?.([{ opacity: 0 }, { opacity: 0, offset: 0.3 }, { opacity: 0.5 }], { duration: ms, fill: 'forwards' }); }
-      carried.set(card[0], { card, ghost, from: placeOf(card), start: { left: r.left, top: r.top }, until: Date.now() + 4000, handAt, face: own, home: own ? shown : null, scale: ownScale,
-        geo: hand && !held3d ? { left: Math.round(x), top: Math.round(y), w, h, dx, dy, from: s, to: k, run } : null });
+      if (down && !held3d && !turned) turnDown(ghost, card, ms, moveEase());
+      const entry = { card, ghost, to: key, from: placeOf(card), start: { left: r.left, top: r.top }, until: Date.now() + 4000, handAt, face: own, home: own ? shown : null, scale: ownScale,
+        geo: hand && !held3d ? { left: Math.round(x), top: Math.round(y), w, h, dx, dy, from: s, to: k, run } : null };
+      carried.set(card[0], entry);
+      // Landed on a pile before DuelingBook has put its card there: the pile counts it from then (aheadOn; live QA 2026-12-02: the Extra
+      // Deck said 14 for 480 ms with the copy lying on it).
+      if (PILES.test(key)) setTimeout(() => { if (carried.get(card[0]) !== entry) return; entry.landed = true; lastSig = ''; schedule(); }, ms);
       // A figure standing on it goes with the card now, not when DuelingBook answers (it stood alone for ~150 ms: traced, 3D table).
       if (shown?.closest('.od-board') && cardInfo(card).onField) castTold('leave', shown, { key: keyOf(card), to: key });
       handFrom.delete(`c${keyOf(card)}`);
@@ -8559,7 +9131,14 @@
   // from a closed pile, or one under the top, had no node to fly: it only appeared, seen spectating with the Extra Deck). Several at
   // once go 60 ms apart; past 8 the rest land together. Cards flown by flip() (a face-up top with its own key) are left to it.
   const PILES = /^(?:me|opp)-(?:deck|extra|grave|banished)$/, PILE_ARR = { deck: 'main_arr', extra: 'extra_arr', grave: 'grave_arr', banished: 'banished_arr' };
+  // A card whose copy sent ahead (carry) was on its pile when DuelingBook put it there: it has flown already. From the GY or face-up
+  // banished DuelingBook takes it out first for its reveal (~1 s), so it was still "at" the GY when it came: a second copy flew from
+  // there to the Extra Deck after the first had landed (traced 2026-12-02).
+  const carriedTo = new Map();
+  // Copies sent ahead (carry) lying on this pile, their cards not there yet: the pile counts them.
+  const aheadOn = key => { let n = 0; for (const c of carried.values()) if (c.to === key && c.landed && spotOf(c.card) !== key) n++; return n; };
   function pileFlights(before) {
+    const landed = new Map(carriedTo); carriedTo.clear();
     const S = speed();
     if (!S || reduced() || config.animations === false || !decorated() || !shell?.stage) return;
     const moves = [];
@@ -8567,7 +9146,7 @@
       if (!p) continue;
       for (const [pile, arr] of Object.entries(PILE_ARR)) for (const card of list(p[arr])) {
         const was = card?.[0] && wasAt.get(card[0]), now = `${who}-${pile}`;
-        if (!was || was === now || !(PILES.test(was) || /-hand$/.test(was))) continue;
+        if (!was || was === now || !(PILES.test(was) || /-hand$/.test(was)) || landed.get(card[0]) === now) continue;
         const key = keyOf(card);
         if (key != null && (flights.has(`c${key}`) || shell.stage.querySelector(`[data-pile="${now}"] [data-key="c${key}"]`))) continue;
         if (/-hand$/.test(was) && key != null && before.has(`c${key}`)) continue; // its own node leaves the hand (flip)
@@ -8828,6 +9407,67 @@
     if (Math.abs(deg(gr) - deg(nr)) < 0.5 && Math.abs(sc(gs) - sc(ns)) < 0.01) return {};
     return end ? { rotate: `${deg(nr)}deg`, scale: String(sc(ns)) } : { rotate: `${deg(gr)}deg`, scale: String(sc(gs)) };
   }
+  // A card going face-down into an Extra Deck or a Deck turns over on its way there, as DuelingBook turns it (its toED and toDeck tween
+  // rotationY to 180), and lands as its sleeve: never face-up on the pile (user, 2026-12-02: "when cards go back to the Extra Deck,
+  // sometimes they're face-up"; live QA the same day: To T Deck / To B Deck lay face-up on the Deck, then cut to the sleeve).
+  // layBack lays its sleeve on the flying copy, unseen; turnDown turns the copy (flat boards: it narrows to its edge by TURN_AT of its way,
+  // its sleeve shows from there, whole again by twice that: along its way, with the way's easing, so it has turned before it lands); the
+  // 3D table turns it within its own way (space.js leave, hold). Only the copy and the sleeve laid on it are animated, never its face's own
+  // box (a face box goes on to the card's next place: a replay step back, a list). `card` gives the sleeve (yours: your own, as your piles
+  // show it).
+  const TURN_AT = 0.35, turnedDown = new WeakMap();
+  // The plays that lay their card face-down into a pile: To ED into an Extra Deck (To ED FU keeps its face, a Pendulum Monster), To T Deck /
+  // To B Deck into a Deck (and into the opponent's, "2"; To T Deck FU keeps its face). DuelingBook decides by the play (toED, toDeck).
+  const downInto = (play, key) => (play === 'To ED' && /-extra$/.test(key || '')) || (/^To [TB] Deck(?: 2)?$/.test(play || '') && /-deck$/.test(key || ''));
+  // Its own sleeve layer (od-down), never a drawn card's turn's (turnOver's od-turnback goes when that turn ends).
+  function layBack(node, card) {
+    if (!node || !card) return null;
+    let back = node.querySelector(':scope>.od-turnback.od-down');
+    if (back) return back;
+    back = el('div', 'od-turnback od-down');
+    if (data(card, 'owner') === G.player1) personalBack(back, backOf(card)); else setBg(back, backOf(card));
+    back.style.backgroundColor = '#1a2240'; // its picture still coming: a plain back, never the face through it
+    back.style.opacity = '0';
+    node.append(back);
+    return back;
+  }
+  function turnDown(node, card, ms, easing = 'linear') {
+    const back = layBack(node, card);
+    if (!back || turnedDown.has(node)) return;
+    // Its finish (foil, etched...) goes with its face: off as it starts to turn.
+    for (const k of FINISH_MARKS) delete node.dataset[k];
+    node.classList.remove('sp-rare-card');
+    if (!(ms > 0) || typeof node.animate !== 'function') { back.style.opacity = '1'; return; }
+    turnedDown.set(node, [
+      node.animate([{ transform: 'scaleX(1)', easing: M.in }, { transform: 'scaleX(0.04)', offset: TURN_AT, easing: M.out }, { transform: 'scaleX(1)', offset: TURN_AT * 2 }, { transform: 'scaleX(1)' }], { duration: ms, easing, fill: 'forwards' }),
+      back.animate([{ opacity: 0 }, { opacity: 0, offset: TURN_AT }, { opacity: 1, offset: TURN_AT }, { opacity: 1 }], { duration: ms, easing, fill: 'forwards' })
+    ]);
+  }
+  // Dragged over a pile it would go into face-down, the dragged copy turns over there (and back as it leaves it): dropped, it is its sleeve
+  // already (live QA 2026-12-02: dropped on the Extra Deck, its copy lay face-up on the pile 40-100 ms before it turned).
+  const DRAG_TURN = 140;
+  function dragTurn(d, down) {
+    const node = d.ghost, back = layBack(node, d.source?.card);
+    if (!back) return;
+    for (const run of d.turns || []) { try { run.cancel(); } catch {} }
+    d.turns = [];
+    if (down) { d.marks ??= { set: FINISH_MARKS.filter(k => k in node.dataset).map(k => [k, node.dataset[k]]), rare: node.classList.contains('sp-rare-card') }; for (const k of FINISH_MARKS) delete node.dataset[k]; node.classList.remove('sp-rare-card'); }
+    else if (d.marks) { for (const [k, v] of d.marks.set) node.dataset[k] = v; if (d.marks.rare) node.classList.add('sp-rare-card'); d.marks = null; }
+    back.style.opacity = down ? '1' : '0';
+    if (reduced() || typeof node.animate !== 'function') return;
+    const [a, b] = down ? [0, 1] : [1, 0];
+    d.turns = [
+      node.animate([{ transform: 'scaleX(1)', easing: M.in }, { transform: 'scaleX(0.04)', offset: 0.5, easing: M.out }, { transform: 'scaleX(1)' }], { duration: DRAG_TURN }),
+      back.animate([{ opacity: a }, { opacity: a, offset: 0.5 }, { opacity: b, offset: 0.5 }, { opacity: b }], { duration: DRAG_TURN })
+    ];
+  }
+  // Its face again (a play DuelingBook refused: the card flies home as it was).
+  function unturn(node) {
+    const back = node?.querySelector(':scope>.od-turnback.od-down');
+    if (!back) return;
+    for (const run of turnedDown.get(node) || []) { try { run.cancel(); } catch {} }
+    turnedDown.delete(node); back.remove();
+  }
   function flip(before) {
     if (!before?.size || typeof doc.body.animate !== 'function' || reduced()) return;
     const ease = moveEase(), used = new Set(), stage = shell.stage, steps = [], here = new Set();
@@ -8884,7 +9524,10 @@
       const top = spot && spot === item.spot && place?.classList.contains('pile') ? place.querySelector(':scope>.od-card[data-key]') : null;
       // Its way's end: the pile's or hand's box measured before the build, while the board is built and seated as it was (no read after it).
       const kept = sameBoard && spot && place?.dataset.spot === spot ? before.get(`spot:${spot}`)?.r : null;
-      gone.push({ key, item, spot, to: kept || place?.getBoundingClientRect() || null, under: top ? { top, x: top.offsetLeft, y: top.offsetTop } : null });
+      // Into an Extra Deck face-down (anything but a Pendulum Monster added face-up) or into a Deck (DuelingBook's Deck cards are not
+      // face_down: only To T Deck FU lays one face_up): it turns over on its way (turnDown); one drawn as its back already does not.
+      const down = !item.node.classList.contains('down') && (at?.zone === 'Extra Deck' && data(card, 'face_down') !== false || at?.zone === 'Deck' && data(card, 'face_up') !== true) ? card : null;
+      gone.push({ key, item, spot, down, to: kept || place?.getBoundingClientRect() || null, under: top ? { top, x: top.offsetLeft, y: top.offsetTop } : null });
     }
     const lens = steps.length ? keptLens(stamp) : null;
     // Writes.
@@ -8932,8 +9575,9 @@
         } else if (key.startsWith('c') && !node.closest('.pile')) { if (speed() && !dbMotion()) node.animate([{ opacity: 0, scale: 0.92 }, { opacity: 1, scale: 1 }], { duration: M.t2, easing: M.out }); land(node); }
       } catch {}
     }
-    for (const [node, c] of carried) if (placeOf(c.card) && placeOf(c.card) !== c.from) dropCarry(node); // it went where no card of its own is drawn
-    for (const { item, spot, to, under } of gone) {
+    for (const [node, c] of carried) if (placeOf(c.card) && placeOf(c.card) !== c.from) { if (/-(?:extra|deck)$/.test(c.to || '')) carriedTo.set(node, c.to); dropCarry(node); } // it went where no card of its own is drawn
+    for (const { item, spot, to, under, down } of gone) {
+      if (down) layBack(item.node, down); // the 3D table turns it over on its way (space.js leave)
       if (space()?.leave(item.node, item.r, spot)) continue;
       const ghost = item.node, S = speed(); ghost.classList.remove('sel', 'linked', 'ack');
       // Under the card that came on its pile: it stays there as it lay until that card has landed on it (user, 2026-11-29: the
@@ -8957,7 +9601,10 @@
       try {
         // Solid until it is nearly there: a see-through card crossing the board reads as a ghost.
         const turn = turning && (side || was.r !== end) ? [{ rotate: `${was.r}deg`, scale: String(was.s) }, { rotate: `${end}deg`, scale: '1' }] : [{}, {}];
-        const run = ghost.animate([{ translate: '0 0', opacity: 1, ...turn[0] }, { opacity: 1, offset: 0.75 }, { translate: `${tx - fx}px ${ty - fy}px`, opacity: dbMotion() ? 1 : 0, ...turn[1] }], { duration: Math.max(60, travel(Math.hypot(tx - fx, ty - fy)) * S), easing: moveEase(M.io), fill: 'forwards' });
+        const ms = Math.max(60, travel(Math.hypot(tx - fx, ty - fy)) * S);
+        const run = ghost.animate([{ translate: '0 0', opacity: 1, ...turn[0] }, { opacity: 1, offset: 0.75 }, { translate: `${tx - fx}px ${ty - fy}px`, opacity: dbMotion() ? 1 : 0, ...turn[1] }], { duration: ms, easing: moveEase(M.io), fill: 'forwards' });
+        // Turned over along its way, before it fades (or lands, in DuelingBook's animations): its sleeve is what reaches the pile.
+        if (down) turnDown(ghost, down, ms, moveEase(M.io));
         run.onfinish = () => ghost.remove(); setTimeout(() => ghost.remove(), 600);
       } catch { ghost.remove(); }
     }
@@ -8992,20 +9639,22 @@
     // The sheet's own moves follow the animations chosen for this look (DBM), from this redraw on.
     if (root && (root.dataset.motion || '') !== (dbMotion() ? 'db' : '')) { if (dbMotion()) root.dataset.motion = 'db'; else delete root.dataset.motion; }
     if (!window.DBLiteCast) { castPlaced.clear(); return; }
-    const now = new Map();
+    const now = new Map(), away = new Map();
     for (const [spot, card] of fieldMonsters()) {
       const node = shell.stage.querySelector(`.od-board [data-spot="${spot}"]>.od-card:not(.under)`), info = node && actorInfo(card, '', spot);
-      if (info?.name) now.set(info.key, { ...info, node });
+      // Its copy on its way (sent, carry): its figure left with it (carry told it) and is not told it stands there again (live QA
+      // 2026-12-02: Chaos Angel's rose again in its empty zone ~0.44 s after it left for the Extra Deck, until DuelingBook answered).
+      if (info?.name) (node.classList.contains('sent') ? away : now).set(info.key, { ...info, node });
     }
     for (const [key, old] of castPlaced) {
-      if (now.has(key)) continue;
+      if (now.has(key) || away.has(key)) continue;
       const card = allCards(G).find(c => keyOf(c) === key) || null, at = card && actorInfo(card), r = before?.get(`c${key}`)?.r, id = String(old.id), play = RP ? [RP.model.plays[RP.pos - 1]].find(p => String(p?.id) === id)?.play : pendingNotes.find(n => String(n.id) === id)?.play;
       const { node, ...info } = old;
       // Turned face-down, or gone where this viewer cannot follow it: only its key (and how it stood) is told.
       if (!at?.name && card) Object.assign(info, { id: null, name: '', record: null, art: '' });
       castTold('leave', info.name ? node : null, { ...info, kind: play || '', to: at?.zone || '', rect: r ? { left: r.left, top: r.top, width: r.width, height: r.height } : null });
     }
-    castPlaced = now; castShown = true;
+    castPlaced = new Map([...now, ...away]); castShown = true;
     castTold('sync', root, [...now.values()]);
   }
   // What this viewer may see of the whole duel, once the board is at rest (nothing moving or waiting), at the latest 0.6 s after a change.
@@ -9100,7 +9749,9 @@
   function resizeLayout(height, base) {
     const max = { left: base.mode === 'compact' ? Math.round(base.W * .18) : base.left, right: base.right };
     const prefs = columnPrefs[lookNow()], left = colWidth(prefs, 'left', max.left, base.left), right = colWidth(prefs, 'right', max.right, base.right);
-    const lay = left === base.left && right === base.right ? base : layout(innerWidth, height, 0, base.cols, { left, right });
+    const endRail = !right && left < END_CARD_MIN && endCard ? END_CARD_MIN : 0;
+    const lay = left === base.left && right === base.right ? base : layout(innerWidth, height, 0, base.cols, { left, right, endRail });
+    lay.endRail = endRail;
     lay.columnMax = max;
     return lay;
   }
@@ -9112,7 +9763,7 @@
     mark(shell.log, 'od-col-closed', enabled && !lay.right);
     if (enabled) {
       styled(root, '--lg', `${lay.left ? lay.gg : 0}px`);
-      styled(root, '--rg', `${lay.right ? lay.gg : 0}px`);
+      styled(root, '--rg', `${lay.right || lay.endRail ? lay.gg : 0}px`);
     }
   }
   function columnHandle(side) {
@@ -9197,7 +9848,7 @@
         // DuelingBook's layout has no text of ours on the left: the wheel goes on to content.js, which scrolls DuelingBook's own card
         // text (#preview_txt). Taken here, it scrolled nothing at all (a player's trial, 2026-11-27).
         if (!shownView || lastLay?.mode !== 'wide' || root.dataset.layout === 'db' || event.ctrlKey || event.metaKey || event.shiftKey || !event.deltaY || !event.target.closest?.('.od-stage') || event.target.closest('.od-viewer-grid,.od-tokens,.od-menu')) return;
-        const box = [...shell.insp.querySelectorAll('.od-pane')].reverse().concat(shell.insp).find(n => n.scrollHeight > n.clientHeight + 1);
+        const box = [...shell.insp.querySelectorAll('.od-pane,.od-pane>.od-text')].reverse().concat(shell.insp).find(n => n.scrollHeight > n.clientHeight + 1);
         event.preventDefault(); event.stopPropagation();
         if (!box) return;
         const d = event.deltaMode === 1 ? event.deltaY * 32 : event.deltaY, going = wheelTo && wheelTo.box === box && Date.now() - wheelTo.at < 500;
@@ -9256,7 +9907,7 @@
   function build(snap, lay) {
     if (!lay.place) tag(root, 'zoneOutline', window.DBLiteDbLayout?.zones?.(undefined, 'spellspeed') || 'theme');
     styled(root, '--ui', String(lay.ui));
-    const vars = { '--pad': lay.pad, '--gg': lay.gg, '--lw': lay.left, '--rw': lay.right, '--top': lay.top, '--bot': lay.bottom, '--cw': lay.cw, '--zw': lay.zw, '--ea': lay.endsAt, '--ends': lay.ends, '--ch': lay.ch,
+    const vars = { '--pad': lay.pad, '--gg': lay.gg, '--lw': lay.left, '--rw': lay.endRail || lay.right, '--top': lay.top, '--bot': lay.bottom, '--cw': lay.cw, '--zw': lay.zw, '--ea': lay.endsAt, '--ends': lay.ends, '--ch': lay.ch,
       '--g': lay.gap, '--bw': lay.boardW, '--peek': lay.peekH, '--hw': lay.handW, '--hh': lay.handH, '--lp': lay.lpSize };
     for (const [key, value] of Object.entries(vars)) styled(root, key, `${value}px`);
     showColumns(lay);
@@ -9354,7 +10005,7 @@
     const grid = outer ? layout(innerWidth, height, 0, 9) : base;
     const mobile = grid.mode === 'phone' || doc.documentElement.classList.contains('dbetter-phone');
     const lay = native || (mobile ? grid : resizeLayout(height, grid));
-    const sig = [signature(snap), innerWidth, innerHeight, lay.mode, lay.cw, lay.ch, lay.handW, lay.zw, lay.handRoom, lay.endsAt, lay.left, lay.right, !!lay.columnMax, !!root.dataset.space, lay.place || '', zoneMode ? zoneMode.zones.join() : '', viewerSig(), [...acks.keys()].join(), lay.db ? sideSig() : ''].join('\u00a7');
+    const sig = [signature(snap), innerWidth, innerHeight, lay.mode, lay.cw, lay.ch, lay.handW, lay.zw, lay.handRoom, lay.endsAt, lay.left, lay.right, lay.endRail, !!lay.columnMax, !!root.dataset.space, lay.place || '', zoneMode ? zoneMode.zones.join() : '', viewerSig(), [...acks.keys()].join(), lay.db ? sideSig() : ''].join('\u00a7');
     // No rebuild under a pressed or dragged card; the release redraws.
     if (!force && (sig === lastSig || drag || (press && Date.now() - press.t < 3000))) return;
     if (layer?.querySelector?.('.od-phasepick') && layer.dataset.turn !== turnKey(snap)) closeLayer();
@@ -9383,6 +10034,7 @@
     if (RP) try { replayDbParts(snap); } catch (error) { warn(error); }
     if (carried.size) markSent();
     if (pend.marks.size || pend.pill && !pend.pill.hidden) pendTick(true);
+    if (endCard) updateEndCard();
     watchSoon();
   }
   function schedule() {
@@ -9475,14 +10127,18 @@
     hook('declare', args => { revealDeclared(args[0], args[1]); if (args[1]) playEffect({ play: 'Declare', id: args[1].id }); return null; }, null);
     hook('shuffleDeck', null, args => shuffleDeckEffect(args[0]));
     hook('applyEffect', args => { dbApplied(args[1]); return null; }, null);
-    hook('beginNextDuel', () => { liveBanished = new WeakMap(); deckSeen = null; handOrder = []; forgetShownOrder(); liveGame++; for (const d of drawsAt) d.node?.remove(); drawsAt = []; return null; }, null);
+    hook('beginNextDuel', () => { liveBanished = new WeakMap(); deckSeen = null; handOrder = []; forgetShownOrder(); liveGame++; for (const d of drawsAt) d.node?.remove(); drawsAt = []; return null; }, clearPreviousEndCard);
+    // A watched match can also go straight back to RPS through DuelingBook's own play handler.
+    hook('initRPSStart', null, clearPreviousEndCard);
     // A reset (Solo's New hand, DuelingBook's Reset): a game of its own, so the Watcher shows no effect of the hand before (a player's
     // trial, 2026-11-27); the Watcher's own memory of it goes too.
     hook('resetGame', () => { if (RP) return null; handOrder = []; forgetShownOrder(); liveGame++; for (const d of drawsAt) d.node?.remove(); drawsAt = []; try { window.DBLiteWatch?.reset?.(); } catch (error) { warn(error); } schedule(); return null; }, null);
-    // After DuelingBook's own call, and after the redraw that shows the new order. shuffleHand2: a Shuffle hand play; shuffleHand: the
+    // From DuelingBook's own call: the gather on the cards as they are shown; the spread once its new order is there (shuffleCheck, here
+    // for a shuffle it finished at once, in organizeHand after its 0.25 s tween). shuffleHand2: a Shuffle hand play; shuffleHand: the
     // shuffle DuelingBook makes after a card came to the hand (from the Graveyard, banished, the Deck, a Reveal), new ids and a new
     // order (seen live 2026-11-29, Solo: 1..5 became 501..505); with fewer than 2 cards DuelingBook does not show it either.
-    for (const name of ['shuffleHand2', 'shuffleHand']) hook(name, args => { if (args[0] === G.player1) { shuffledAt = Date.now(); handOrder = []; forgetShownOrder(); } return null; }, args => { if (name === 'shuffleHand' && list(args[0]?.hand_arr).length < 2) return; setTimeout(() => { try { shuffleHandEffect(args[0]); } catch (error) { warn(error); } }, 30); });
+    for (const name of ['shuffleHand2', 'shuffleHand']) hook(name, args => { if (args[0] === G.player1) { shuffledAt = Date.now(); handOrder = []; forgetShownOrder(); } try { shuffleStart(args[0]); } catch (error) { warn(error); } return null; }, args => shuffleCheck(args[0]));
+    hook('organizeHand', null, args => { if (shufs.size) shuffleCheck(args[0]); });
     hook('determineWinner', args => { const d = args[0] || {}, me = playerName(G.player1), flip = d.player2 === me; rpsResult = { at: Date.now(), duel: G.duelId, winner: d.winner || '', me: flip ? d.player2_choice : d.player1_choice, opp: flip ? d.player1_choice : d.player2_choice }; return null; }, () => { redraw(true); setTimeout(() => redraw(true), 3700); });
     // duelOver: a watcher's #over was shown just before it (a bare jQuery show, no call of its own).
     for (const name of ['duelOver', 'displayBox', 'getConfirmation', 'getInput', 'getComboBox', 'errorE', 'showDuelOver']) hook(name, null, () => setTimeout(() => { try { if (G.duel_active === false) redraw(); updateDialog(); } catch (error) { warn(error); } }, 0));
@@ -9584,6 +10240,8 @@
   Object.defineProperties(window.DBLiteOwnDuel, {
     plays: { value: () => ({ waiting: playQ.q.map(item => item.label), out: playQ.out?.item.label || '' }) },
     clearPlays: { value: () => { dropPlays(false); playQ.out = null; pendTick(); } },
-    pending: { value: () => ({ marks: [...pend.marks.keys()], pill: pend.pill && !pend.pill.hidden ? pend.pill.textContent : '' }) }
+    pending: { value: () => ({ marks: [...pend.marks.keys()], pill: pend.pill && !pend.pill.hidden ? pend.pill.textContent : '' }) },
+    // The card panel's fit rules (fitPanel), for tests.
+    panelFit: { value: { nameFit, textFit, artFit, shortArt, wholeLines, fitPrint, fitPrintSoon, printFlush: printMeasure, printKept: () => printFits.size, printWaiting: () => printWait.size } }
   });
 })();

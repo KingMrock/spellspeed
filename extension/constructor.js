@@ -8378,7 +8378,8 @@
   // Export (user, 2026-11-10): a page to print or save as PDF with the browser's own dialog. First the deck as in game 1
   // (Main, Extra and Side Deck, with the card pictures), then a page per matchup: its card, name and note, and for going
   // first and going second what comes in and goes out, whether it can be sided, and the opening odds. Pictures are
-  // DuelingBook's; drawing them into an image file would need its image server to allow it, so there is no image export.
+  // DuelingBook's, and its image server lets the page read them, so each page can also be drawn into a picture file: the PDF
+  // below is made of those pictures, and Download image / Share images (user, 2026-12-02) hands them over as they are.
   // Spellspeed's icon (icon48.png), inline: the extension's files are not open to the page.
   const SPELLSPEED_ICON = 'data:image/png;base64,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';
   const sidingEscape = text => String(text ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -8570,18 +8571,70 @@
     }
     return out;
   }
-  async function downloadSidingPdf(deckName) {
+  // The pages as pictures (one JPEG each), shared by the PDF and the images: waits for the deck view's pictures, takes the
+  // deck view as it is on screen, draws every page.
+  async function sidingRenderedPages(deckName) {
     const loading = [...document.querySelectorAll('#deck_constructor :is(.deck_bg,.side_bg,.extra_bg) img')].filter(img => !img.complete);
     await Promise.race([Promise.all(loading.map(img => new Promise(done => { img.addEventListener('load', done, { once: true }); img.addEventListener('error', done, { once: true }); }))), new Promise(done => setTimeout(done, 3000))]);
     const shot = sidingDeckSnapshot();
     // The deck view's fonts travel inline too.
     const pages = await sidingPdfPages(sidingPrintHtml(deckName, undefined, shot));
     if (!pages.length) throw new Error('No page');
+    return pages;
+  }
+  async function downloadSidingPdf(deckName) {
+    const pages = await sidingRenderedPages(deckName);
     const url = URL.createObjectURL(new Blob([sidingPdf(pages)], { type: 'application/pdf' }));
     const link = document.createElement('a'); link.href = url; link.download = (deckName.replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'Deck') + ' - siding patterns.pdf';
     document.body.append(link); link.click(); link.remove();
     setTimeout(() => URL.revokeObjectURL(url), 60000);
     return pages.length;
+  }
+  // Images (user, 2026-12-02: "image export alongside the PDF, easy phone save/share"): the same pages as the PDF, as JPEG files.
+  // A phone browser that can share files gets every page as its own picture in one share sheet (Save to Photos, a chat…);
+  // chat apps shrink a picture by its longest side, so the pages are not stacked there. Where files cannot be shared (a
+  // computer, the Android app's page), one file is saved through the download link (the app turns that into Android's Save
+  // as): the page itself, or all the pages stacked in one tall picture, scaled down to what a canvas can hold.
+  const IMAGE_LIMITS = { pixels: 16e6, height: 16384 };
+  const sidingImageName = deckName => (String(deckName).replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'Deck') + ' - siding patterns';
+  function sidingImageFiles(pages, deckName) {
+    const base = sidingImageName(deckName), digits = String(pages.length).length;
+    return pages.map((page, i) => new File([page.bytes], base + (pages.length > 1 ? ' ' + String(i + 1).padStart(digits, '0') : '') + '.jpg', { type: 'image/jpeg' }));
+  }
+  const sidingStitchScale = (width, heights) => { const height = heights.reduce((a, b) => a + b, 0); return Math.min(1, Math.sqrt(IMAGE_LIMITS.pixels / (width * height)), IMAGE_LIMITS.height / height); };
+  async function sidingStitchedImage(files) {
+    const maps = await Promise.all(files.map(file => createImageBitmap(file)));
+    try {
+      const width = Math.max(...maps.map(m => m.width)), k = sidingStitchScale(width, maps.map(m => m.height));
+      const canvas = document.createElement('canvas'); canvas.width = Math.round(width * k); canvas.height = Math.round(maps.reduce((sum, m) => sum + m.height, 0) * k);
+      const g = canvas.getContext('2d'); g.fillStyle = sidingExportColours().bg; g.fillRect(0, 0, canvas.width, canvas.height); g.scale(k, k);
+      let y = 0; for (const m of maps) { g.drawImage(m, 0, y); y += m.height; }
+      const blob = await new Promise(done => canvas.toBlob(done, 'image/jpeg', PDF_PAGE.quality));
+      if (!blob) throw new Error('Tall picture');
+      return blob;
+    } finally { for (const m of maps) m.close?.(); }
+  }
+  // Sharing only on a touch screen: a computer's share dialog is not what "download" means there.
+  function sidingCanShare(files) {
+    try { return !!window.matchMedia?.('(pointer: coarse)').matches && typeof navigator.share === 'function' && !!navigator.canShare?.({ files }); } catch { return false; }
+  }
+  const sidingImagesLabel = () => sidingCanShare([new File([''], 'a.jpg', { type: 'image/jpeg' })]) ? 'Share images' : 'Download image';
+  // 'shared', 'saved', 'cancelled', or 'again': the browser wants a fresh tap before it opens the share sheet (drawing the
+  // pages took seconds), so the pictures wait for it. A second refusal after a tap saves the file instead.
+  async function exportSidingImages(deckName, files, tapped = false) {
+    if (sidingCanShare(files)) {
+      try { await navigator.share({ files, title: sidingImageName(deckName) }); return 'shared'; }
+      catch (error) {
+        if (error?.name === 'AbortError') return 'cancelled';
+        if (error?.name === 'NotAllowedError' && !tapped) return 'again';
+      }
+    }
+    const one = files.length === 1 ? files[0] : new File([await sidingStitchedImage(files)], sidingImageName(deckName) + '.jpg', { type: 'image/jpeg' });
+    const url = URL.createObjectURL(one);
+    const link = document.createElement('a'); link.href = url; link.download = one.name;
+    document.body.append(link); link.click(); link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    return 'saved';
   }
   // The print view, if the PDF cannot be made here: in a tab of its own, unlinked from DuelingBook's (noopener), where you print it. Printing from
   // DuelingBook's page itself (the first version, a hidden frame) froze that page while the print dialog was open, and
@@ -8695,7 +8748,28 @@
         exporting.textContent = said; exporting.disabled = false;
         setTimeout(() => { if (exporting.isConnected) exporting.textContent = 'Download PDF'; }, 3000);
       };
-      const actions = element('div', '', 'dblite-siding-actions'); actions.append(add, exporting);
+      // The same pages as pictures: Share images on a phone (one share sheet with every page), Download image elsewhere.
+      const imagesLabel = sidingImagesLabel(), images = button(imagesLabel, 'dblite-siding-images', imagesLabel === 'Share images'
+        ? 'Pictures of the same pages: opens your phone\'s share sheet (Save to Photos, a chat…), one picture per page'
+        : 'A picture of the same pages (one tall JPEG when there are several), to save or send');
+      images.disabled = !matchups.length;
+      let ready = null; // The pictures, made and waiting for a tap the browser accepts.
+      images.onclick = async () => {
+        const tapped = !!ready;
+        save(); images.disabled = true;
+        let said = '';
+        try {
+          if (!ready) { images.textContent = 'Making the images…'; ready = sidingImageFiles(await sidingRenderedPages(name), name); }
+          const result = await exportSidingImages(name, ready, tapped);
+          if (result === 'again') { if (images.isConnected) { images.textContent = 'Share ' + ready.length + ' image' + (ready.length === 1 ? '' : 's'); images.disabled = false; } return; }
+          said = result === 'shared' ? 'Shared' : result === 'saved' ? 'Saved' : '';
+        } catch (error) { console.warn('Spellspeed siding images:', error); openSidingExport(name); said = 'Opened to print'; }
+        ready = null;
+        if (!images.isConnected) return;
+        images.textContent = said || imagesLabel; images.disabled = false;
+        if (said) setTimeout(() => { if (images.isConnected) images.textContent = imagesLabel; }, 3000);
+      };
+      const actions = element('div', '', 'dblite-siding-actions'); actions.append(add, exporting, images);
       add.onclick = () => { const m = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), label: '', note: '', card: null, first: { in: {}, out: {} }, second: { in: {}, out: {} } }; matchups.push(m); order = 'first'; renderEdit(m, true); };
       const pane = element('div', '', 'dblite-odds-pane');
       pane.append(hint, matchups.length ? list : element('p', 'No matchup yet.', 'dblite-siding-none'), actions);
@@ -9380,19 +9454,31 @@ html #deck_constructor.dblite-rarity-on #preview_txt>.os-scrollbar-vertical{top:
 .sp-deal.sp-out>i{animation:none;transition:transform .26s cubic-bezier(.3,0,.8,.6),opacity .26s linear;opacity:0}
 @media(prefers-reduced-motion:reduce){.sp-deal>i{animation:none;transform:rotate(var(--a)) translateY(-10px)}.sp-deal.sp-out>i{transition:opacity .15s linear}}
 html.sp-deck-loading #dim>:not(.background),html.sp-deck-loading .sa-load{visibility:hidden!important}`;
-  let dealStyle = null, dealNode = null, dealTimer = 0, dimWatch = null, dimWatched = null;
+  let dealStyle = null, dealNode = null, dealTimer = 0, dimWatch = null, dimWatched = null, dealCheck = null;
   const dimShown = dim => !!dim && dim.style.display !== 'none' && dim.isConnected && getComputedStyle(dim).display !== 'none';
+  // SS-128 (user, 2026-12-03): the deal plays on every real wait of DuelingBook's screens (opening a deck, the Duel Room's lists,
+  // opening a duel to watch), never in a duel itself, and never when the dim is only the backdrop of one of DuelingBook's windows
+  // (Export's choice, a message, a question): nothing is loading then.
+  const DEAL_WINDOWS = ['msg', 'link', 'confirm2', 'confirm', 'input', 'input2', 'combo'];
+  // A duel's own screens (duel, duel_start*, rps_start, tp_start*, siding) never get it; the Duel Room does (Codex review, 2026-12-03).
+  const DUEL_LABEL = /^(?:duel(?!_room)|rps_|tp_start|siding)/;
+  // DuelingBook's abortDim() can leave the dim shown with the page usable: after the 10 s safety, no new deal until the dim goes.
+  let dealGaveUp = false;
+  const dealWindowOpen = () => DEAL_WINDOWS.some(id => { const node = document.getElementById(id); return !!node && node.style.display !== 'none' && getComputedStyle(node).display !== 'none' && node.getBoundingClientRect().width > 0; });
+  const dealScreen = () => !!window.currentLabel && !DUEL_LABEL.test(window.currentLabel) && !window.replay && !document.documentElement.classList.contains('dblite-own-on');
+  const dealWanted = dim => { const shown = dimShown(dim); if (!shown) dealGaveUp = false; return shown && !dealGaveUp && dealScreen() && !dealWindowOpen(); };
   let dealAt = 0;
   function dealStart(opening = false) {
-    if (dealNode || !opening && window.currentLabel !== 'deck_constructor') return;
-    const root = document.getElementById('deck_constructor'), laid = root?.getBoundingClientRect();
-    // Opening, the constructor may not be laid out yet: the middle of the window then.
-    const box = laid?.width ? laid : opening ? { left: 0, top: 0, width: innerWidth, height: innerHeight } : null;
-    if (!box) return;
+    if (dealNode || !opening && !dealScreen()) return;
+    const root = window.currentLabel === 'deck_constructor' ? document.getElementById('deck_constructor') : null, laid = root?.getBoundingClientRect();
+    // Opening, the constructor may not be laid out yet, and the other screens: the middle of the window.
+    const box = laid?.width ? laid : { left: 0, top: 0, width: innerWidth, height: innerHeight };
     if (!dealStyle?.isConnected) { dealStyle = element('style'); dealStyle.id = 'dblite-deck-deal'; dealStyle.textContent = DEAL_CSS; document.head.append(dealStyle); }
     dealNode = element('div', '', 'sp-deal'); dealNode.setAttribute('aria-hidden', 'true');
     const z = parseInt(getComputedStyle(document.getElementById('dim')).zIndex, 10);
-    Object.assign(dealNode.style, { left: `${box.left + box.width / 2}px`, top: `${box.top + box.height / 2}px`, zIndex: String(Number.isFinite(z) ? z + 1 : 9999) });
+    // Spellspeed's own screens (app.js, #dblite-app at 2147483000) lie over DuelingBook's dim: the deal goes just above them.
+    const own = document.documentElement.dataset.saKind === 'own';
+    Object.assign(dealNode.style, { left: `${box.left + box.width / 2}px`, top: `${box.top + box.height / 2}px`, zIndex: String(own ? 2147483001 : Number.isFinite(z) ? z + 1 : 9999) });
     for (let k = 0; k < 7; k++) {
       const card = element('i');
       card.style.setProperty('--k', String(k)); card.style.setProperty('--side', k % 2 ? '1' : '-1'); card.style.setProperty('--a', `${(k - 3) * 10}deg`);
@@ -9400,7 +9486,7 @@ html.sp-deck-loading #dim>:not(.background),html.sp-deck-loading .sa-load{visibi
     }
     dealAt = performance.now(); if (opening) dealNode.classList.add('sp-soon');
     document.body.append(dealNode); document.documentElement.classList.add('sp-deck-loading');
-    clearTimeout(dealSafety); dealSafety = setTimeout(dealEnd, 10000);
+    clearTimeout(dealSafety); dealSafety = setTimeout(() => { dealGaveUp = true; dealEnd(); }, 10000);
   }
   let dealSafety = 0;
   function dealEnd() {
@@ -9422,8 +9508,8 @@ html.sp-deck-loading #dim>:not(.background),html.sp-deck-loading .sa-load{visibi
     const dim = document.getElementById('dim');
     if (!dim || dim === dimWatched || typeof MutationObserver !== 'function') return;
     dimWatch?.disconnect(); dimWatched = dim;
-    const check = () => {
-      if (dimShown(dimWatched) && window.currentLabel === 'deck_constructor') { if (!dealNode && !dealTimer) dealTimer = setTimeout(() => { dealTimer = 0; if (dimShown(dimWatched)) dealStart(); }, 150); }
+    const check = dealCheck = () => {
+      if (dealWanted(dimWatched)) { if (!dealNode && !dealTimer) dealTimer = setTimeout(() => { dealTimer = 0; if (dealWanted(dimWatched)) dealStart(); }, 150); }
       else if (dealNode || dealTimer) dealEnd();
     };
     dimWatch = new MutationObserver(check);
@@ -9634,7 +9720,8 @@ html.sp-deck-loading #dim>:not(.background),html.sp-deck-loading .sa-load{visibi
   // Reaching the card panel (user, 2026-11-27): on its way from a card in the middle to the panel on the left, the pointer crosses
   // other cards, and each took the panel over. Two things keep the card it rested on there. A pointer moving fast toward the panel
   // lets a card it crosses take over only once it has stayed on it 150 ms (menus wait for the pointer's aim the same way); and a
-  // click on a Deck, Extra, Side or search card pins it (a pin mark on the panel; a click elsewhere or Esc lets it go). Only the
+  // middle click on a Deck, Extra, Side or search card pins it (user, 2026-12-02; the pin button on the panel does the same by touch
+  // or keyboard; a plain click elsewhere or Esc lets it go; a plain click on a card never pins). Only the
   // previews wait: DuelingBook's right-click add/remove, its drag and the click itself stay its own.
   // The wait is the pointer's own: it ends as soon as the pointer slows down on the card or stops on it (no move for 32 ms), and
   // 150 ms at most; a hover that is not a fast move toward the panel shows the card at once, as before (user: fluid first).
@@ -9726,17 +9813,25 @@ html.sp-deck-loading #dim>:not(.background),html.sp-deck-loading .sa-load{visibi
     panelPin = { key }; panelShow(card); markPin();
   }
   function panelUnpin() { if (!panelPin) return; panelPin = null; markPin(); }
-  // The pin mark, on the panel's card at its upper right corner; a click on it lets go too.
+  // The card in the panel itself, whichever way it got there (the pin button: touch and keyboard have no middle click).
+  function panelPinShown() { const key = shownKey(); if (!key || /^(?:undefined|null)?\|/.test(key)) return; panelDrop(); panelPin = { key }; markPin(); } // no card in the panel (no id): nothing to pin
+  // The pin button, on the panel's card at its upper right corner, whenever the panel shows a card (user, 2026-12-02: a plain click
+  // no longer pins; a middle click on a card, or this button by touch or keyboard, does). Pressed = pinned; pressing it again lets go.
   function markPin() {
-    const preview = document.querySelector('#deck_constructor #preview'), b = panelPin && window.currentLabel === 'deck_constructor' ? preview?.getBoundingClientRect() : null;
+    const preview = document.querySelector('#deck_constructor #preview'), b = window.currentLabel === 'deck_constructor' ? preview?.getBoundingClientRect() : null;
     if (!b?.width) { if (pinMark?.isConnected) pinMark.remove(); return; }
     if (!pinMark) {
       pinMark = element('button', '📌', 'dblite-pin-mark'); pinMark.type = 'button';
-      pinMark.title = 'Pinned: this card stays here while you point at others. Click elsewhere or press Esc to let it go.'; pinMark.setAttribute('aria-label', 'Unpin the card');
-      pinMark.addEventListener('click', event => { event.preventDefault(); event.stopPropagation(); panelUnpin(); });
+      pinMark.addEventListener('click', event => { event.preventDefault(); event.stopPropagation(); if (panelPin) panelUnpin(); else panelPinShown(); });
+    }
+    const pinned = !!panelPin;
+    if (pinMark.getAttribute('aria-pressed') !== String(pinned)) {
+      pinMark.setAttribute('aria-pressed', String(pinned)); pinMark.classList.toggle('is-pinned', pinned);
+      pinMark.setAttribute('aria-label', pinned ? 'Unpin the card' : 'Pin this card');
+      pinMark.title = pinned ? 'Pinned: this card stays here while you point at others. Click here, click elsewhere or press Esc to let it go.' : 'Pin this card: it stays here while you point at others (middle click on a card does the same).';
     }
     if (!pinMark.isConnected) document.body.append(pinMark);
-    const left = `${Math.round(b.right - 22)}px`, top = `${Math.round(b.top + 4)}px`;
+    const left = `${Math.round(b.right - (pinMark.offsetWidth || 20) - 2)}px`, top = `${Math.round(b.top + 4)}px`;
     if (pinMark.style.left !== left) pinMark.style.left = left;
     if (pinMark.style.top !== top) pinMark.style.top = top;
   }
@@ -9748,7 +9843,7 @@ html.sp-deck-loading #dim>:not(.background),html.sp-deck-loading .sa-load{visibi
     const wrapped = function (...args) {
       const node = args[0]?.[0];
       if (node !== panelPassing && (panelPin || panelHold) && window.currentLabel === 'deck_constructor' && node?.nodeType === 1 && node.isConnected && node.matches?.(QUICK_CARDS)) {
-        const pressed = panelPress?.card === node && performance.now() - panelPress.t < 800;
+        const pressed = panelPress?.card === node && panelPress.button === 0 && performance.now() - panelPress.t < 800;
         if (!pressed && (panelHold || cardKey(node) !== panelPin.key)) return undefined;
       }
       return original.apply(this, args);
@@ -9776,20 +9871,28 @@ html.sp-deck-loading #dim>:not(.background),html.sp-deck-loading .sa-load{visibi
   }, true);
   // A link of the panel (Access, an archetype…) runs its search: the pin lets go, so the results can be read by pointing at them.
   document.addEventListener('click', event => { if (panelPin && event.target?.closest?.('#preview_txt .dblite-card-ref')) setTimeout(panelUnpin, 0); }, true);
+  // Pinning is explicit (user, 2026-12-02: a plain click pinned cards by accident): a middle click on a card pins it, or lets it go
+  // when it is the pinned one; the pin button on the panel does the same for touch and keyboard. A plain press on another card stays
+  // DuelingBook's (it shows that card) and lets the pin go; a press on the pinned card itself, or a right-click, keeps it.
   document.addEventListener('pointerdown', event => {
-    if (window.currentLabel !== 'deck_constructor' || event.pointerType === 'touch') return;
-    const card = event.target?.closest?.(QUICK_CARDS);
-    if (card) { panelPress = event.button === 0 ? { card, x: event.clientX, y: event.clientY, t: performance.now() } : null; return; }
+    if (window.currentLabel !== 'deck_constructor') return;
+    const card = event.target?.closest?.(QUICK_CARDS), mouse = event.pointerType !== 'touch';
+    if (card) {
+      if (panelPin && event.button === 0 && panelPin.key !== cardKey(card)) panelUnpin();
+      // A middle click on a result of an Access, Starters or Ideas list takes it out of that list (above): it does not pin; the pin button does.
+      panelPress = mouse && (event.button === 0 || event.button === 1 && !card.hasAttribute('data-dblite-result')) ? { card, x: event.clientX, y: event.clientY, t: performance.now(), button: event.button } : null; return;
+    }
     panelPress = null;
     if (panelPin && !event.target?.closest?.(PANEL_PARTS)) panelUnpin();
   }, true);
-  // A click (a press let go where it began, on the same card) pins it; a press dragged away, while another card is pinned, lets
-  // the pin go (DuelingBook shows the dragged card).
+  // The middle press on a card would start the browser's scroll-by-drag; the middle click is the pin's.
+  document.addEventListener('mousedown', event => { if (event.button === 1 && window.currentLabel === 'deck_constructor' && event.target?.closest?.(QUICK_CARDS)) event.preventDefault(); }, true);
+  // A middle click (a press let go where it began, on the same card) pins the card, or lets go when it is the pinned one.
   document.addEventListener('pointerup', event => {
     const press = panelPress; panelPress = null;
-    if (!press || event.button !== 0 || event.pointerType === 'touch' || window.currentLabel !== 'deck_constructor') return;
-    const still = Math.hypot(event.clientX - press.x, event.clientY - press.y) <= 6 && event.target?.closest?.(QUICK_CARDS) === press.card;
-    if (still) panelPinTo(press.card); else if (panelPin && panelPin.key !== cardKey(press.card)) panelUnpin();
+    if (!press || press.button !== 1 || event.button !== 1 || event.pointerType === 'touch' || window.currentLabel !== 'deck_constructor') return;
+    if (Math.hypot(event.clientX - press.x, event.clientY - press.y) > 6 || event.target?.closest?.(QUICK_CARDS) !== press.card) return;
+    if (panelPin && panelPin.key === cardKey(press.card)) panelUnpin(); else panelPinTo(press.card);
   }, true);
   document.addEventListener('keydown', event => { if (event.key === 'Escape' && panelPin && window.currentLabel === 'deck_constructor') panelUnpin(); }, true);
   // hover: called for a new card in the preview, so the Deck's pips (unchanged by a hover) wait for the tick.
@@ -9986,7 +10089,8 @@ html.sp-deck-loading #dim>:not(.background),html.sp-deck-loading .sa-load{visibi
   function tick() {
     if (window.DBETTERRebuilding) return;
     if (document.getElementById('deck_constructor')) warmDescribe();
-    try { dealWatch(); if (dealNode && window.currentLabel !== 'deck_constructor') dealEnd(); } catch { /* DuelingBook's own wait. */ }
+    // A window opened or closed over the dim, or the screen changed, without a change to the dim itself: checked again here.
+    try { dealWatch(); dealCheck?.(); } catch { /* DuelingBook's own wait. */ }
     navigation();
     advancePractice();
     hookDeckHistory();
@@ -10018,7 +10122,7 @@ html.sp-deck-loading #dim>:not(.background),html.sp-deck-loading .sa-load{visibi
       builderCheckedAt = now; builderPipsDirty = builderPreviewsDirty = builderPicturesDirty = true;
     }
     refreshBuilderCards(constructorRoot, true);
-    try { hookPanel(); if (panelPin) markPin(); } catch { /* The panel follows the pointer as DuelingBook's does. */ }
+    try { hookPanel(); markPin(); } catch { /* The panel follows the pointer as DuelingBook's does. */ }
     for (const [cls, on] of [['dblite-has-name-warning', !!nameWarning.box && !nameWarning.box.hidden && nameWarning.box.parentElement === constructorRoot], ['dblite-has-guide', !!constructorRoot?.querySelector('.dbetter-guide-button')]]) if (constructorRoot && constructorRoot.classList.contains(cls) !== on) constructorRoot.classList.toggle(cls, on);
     if (soloButton && !practicePlan) soloButton.disabled = false;
     if (!ui && window.cards_fingerprint && window.Cards?.length && !window.awaiting_cards) build();
@@ -10036,7 +10140,7 @@ html.sp-deck-loading #dim>:not(.background),html.sp-deck-loading .sa-load{visibi
     // A card's names for a name search, normalized: its own and the names it is always treated as ("Power Patron" for Theorealized Medius).
     names: card => card?.name ? indexedText(card).name : [], textMatch, inRange, matches, effectCategories: card => [...categoriesOf(card)], statMatch, searchWidth: currentWidth,
     searchFor, searchFetchers, catalogCard, archetypesOf, fetches, fetchRank: relatedRank, fetchClauses, fitsPhrase, phraseRequest, materialRecipe,
-    searchSupport, searchNeed, searchLabWay, openingOdds, handChances, oddsClasses, suggestOddsRoles, showOdds, undoDeck, historyEncode, historyDecode, historyStore, recordDeckVersion, deckHistoryDiff, historyChangeText, historyWhen, loadDeckVersion, showHistory, hookDeckHistory, ratedRecords, ratedText, sidingCheck, sidingLists, sidingState, sidingPatterns, showSiding, applySiding, sidingStability, sidingOddsMarks, sidingStates, sidingPrintHtml, sidingDeckSnapshot, openSidingExport, sidingPdf, downloadSidingPdf,
+    searchSupport, searchNeed, searchLabWay, openingOdds, handChances, oddsClasses, suggestOddsRoles, showOdds, undoDeck, historyEncode, historyDecode, historyStore, recordDeckVersion, deckHistoryDiff, historyChangeText, historyWhen, loadDeckVersion, showHistory, hookDeckHistory, ratedRecords, ratedText, sidingCheck, sidingLists, sidingState, sidingPatterns, showSiding, applySiding, sidingStability, sidingOddsMarks, sidingStates, sidingPrintHtml, sidingDeckSnapshot, openSidingExport, sidingPdf, downloadSidingPdf, sidingImageFiles, sidingStitchScale, exportSidingImages,
     // Describe search: the query read, a card's rank against it, and why a result of the current search matched ([{ label, text }]).
     describeRead: raw => describeRead(String(raw ?? '')), describeRank: (card, raw) => describeRank(card, describeRead(String(raw ?? ''))),
     describeWhy: card => query?.described?.active && card ? environmentCache?.describeHits?.get(card)?.why || null : null,

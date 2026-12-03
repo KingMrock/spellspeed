@@ -108,18 +108,17 @@
     if (video) player.src = video; else frame.hidden = true;
     const choices = element('div', 'ssp-lc-choices');
     for (const [choice, label, words] of [
-      // One line each on what the choice does (audit 2026-12-01 #1): only Not now keeps DuelingBook's own duel screen.
-      ['duelingbook', 'DuelingBook look', 'Spellspeed’s duel view, laid out like DuelingBook.'],
-      ['spellspeed', 'Spellspeed look', 'Spellspeed’s own table, with your hand as a fan.']]) {
+      // The three duel tables of Customize → Duel screen → Duel table, in its order (user, 2026-12-02). 'not-now' stays the stored
+      // answer of the third (DuelingBook's own duel screen, the view off), named Previous Spellspeed: it still has Spellspeed's tools.
+      ['spellspeed', 'Spellspeed (recommended)', 'Spellspeed’s own table, 2D or 3D.'],
+      ['duelingbook', 'DuelingBook (rebuilt)', 'Looks like DuelingBook, runs on Spellspeed’s new engine.'],
+      ['not-now', 'Previous Spellspeed', 'DuelingBook’s own duel screen with Spellspeed’s tools, as before 0.9.5.']]) {
       const option = element('button', 'ssp-lc-choice'); option.type = 'button'; option.dataset.choice = choice;
       option.append(element('strong', '', label), element('span', '', words));
       option.addEventListener('click', () => answer(choice));
       choices.append(option);
     }
-    const later = element('button', 'ssp-lc-later'); later.type = 'button'; later.dataset.choice = 'not-now';
-    later.append(element('strong', '', 'Not now'), element('span', '', 'Keep DuelingBook’s duel screen as it is.'));
-    later.addEventListener('click', () => answer('not-now'));
-    card.append(head, frame, choices, later, element('p', 'ssp-lc-foot', html.classList.contains('dbetter-app')
+    card.append(head, frame, choices, element('p', 'ssp-lc-foot', html.classList.contains('dbetter-app')
       ? 'You can change this any time in Customize.' : 'You can change this any time in Customize or from the toolbar button.'));
     root.append(card);
     // The page's own handlers (DuelingBook's, Spellspeed's drag and shortcuts) never see the card's pointer events.
@@ -191,7 +190,7 @@
       .ssp-lc-close:hover,.ssp-lc-close:focus-visible{background:var(--ssp-input,#1b2224);color:var(--ssp-text,#e6eeea)!important;outline:none}
       .ssp-lc-frame{width:min(100%,720px,max(240px,calc((100vh - 280px) * 16 / 9)));aspect-ratio:16/9;margin:0 auto 14px;border-radius:10px;overflow:hidden;background:#000}
       .ssp-lc-video{display:block;width:100%;height:100%;object-fit:contain;background:#000}
-      .ssp-lc-choices{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+      .ssp-lc-choices{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.ssp-lc-choice[data-choice="spellspeed"]{border-color:var(--ssp-accent,#4ba3bb)}
       .ssp-lc-choice{display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-height:84px;padding:14px 16px;text-align:left;border-radius:10px;background:var(--ssp-input,#1b2224);border:1px solid var(--ssp-line,#3a4548)}
       .ssp-lc-choice strong{font-size:17px}
       .ssp-lc-choice span,.ssp-lc-later span{font-size:13px;color:var(--ssp-muted,#a3b2b8)}
@@ -201,7 +200,7 @@
       .ssp-lc-later:hover,.ssp-lc-later:focus-visible{background:var(--ssp-input,#1b2224);outline:none}
       .ssp-lc-foot{margin:8px 0 0;font-size:12px;color:var(--ssp-muted,#a3b2b8)}
       @media (max-height:500px){.ssp-look-choice{padding:8px}.ssp-lc-card{padding:10px 16px 8px}.ssp-lc-head{margin-bottom:6px}.ssp-lc-frame{margin-bottom:8px}.ssp-lc-choice{min-height:0;padding:9px 14px}.ssp-lc-later{margin-top:4px}.ssp-lc-foot{margin-top:4px}}
-      @media (max-width:520px){.ssp-look-choice{padding:10px}.ssp-lc-card{padding:14px 14px 12px}.ssp-lc-choices{grid-template-columns:1fr}.ssp-lc-choice{min-height:0}}
+      @media (max-width:760px){.ssp-lc-choices{grid-template-columns:1fr}}@media (max-width:520px){.ssp-look-choice{padding:10px}.ssp-lc-card{padding:14px 14px 12px}.ssp-lc-choices{grid-template-columns:1fr}.ssp-lc-choice{min-height:0}}
     `;
     (document.head || html).append(sheet);
   }

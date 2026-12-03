@@ -895,6 +895,9 @@
   const roomOptions = { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['style', 'class'] };
   const lobby = () => {
     if (document.hidden || window.currentLabel && window.currentLabel !== 'duel_room') return null;
+    // Spellspeed's own Duel Room (app.js) draws its own rows over DuelingBook's: restyling and measuring the hidden
+    // native rows cost ~0.6 s of forced layouts on a 400-duel Watch list (SS-127, 2026-12-03).
+    if (document.documentElement.dataset.saKind === 'own') return null;
     const room = document.getElementById('duel_room');
     return visible(room) ? room : null;
   };
@@ -5085,7 +5088,7 @@
     html.dbetter-touch .dblite-duel-tools .dblite-position-wheel-toggle{display:none}
     body>.dblite-duel-tools.dblite-tools-column{flex-direction:column;height:auto}.dblite-duel-tools.dblite-tools-column button{flex:0 0 32px;width:auto;height:32px;box-sizing:border-box;overflow:hidden;text-overflow:ellipsis}
     .dblite-duel-tools.dblite-tools-icons button{padding:0;font-size:0}.dblite-duel-tools.dblite-tools-icons button::before{content:attr(data-icon);font-size:16px;line-height:30px}
-    .dblite-key-sheet{position:fixed;left:50%;top:50%;translate:-50% -50%;z-index:2147483003;width:min(460px,calc(100vw - 24px));max-height:calc(100vh - 24px);overflow:auto;box-sizing:border-box;padding:10px 14px 12px;border:1px solid var(--ssp-line);border-radius:10px;background:var(--ssp-panel);color:var(--ssp-text);font:12px/1.35 'Segoe UI',sans-serif;box-shadow:0 12px 32px rgba(0,0,0,.5)}
+    .dblite-key-sheet{position:fixed;left:50%;top:50%;translate:-50% -50%;z-index:2147483635;width:min(460px,calc(100vw - 24px));max-height:calc(100vh - 24px);overflow:auto;box-sizing:border-box;padding:10px 14px 12px;border:1px solid var(--ssp-line);border-radius:10px;background:var(--ssp-panel);color:var(--ssp-text);font:12px/1.35 'Segoe UI',sans-serif;box-shadow:0 12px 32px rgba(0,0,0,.5)}
     .dblite-key-sheet header{display:flex;align-items:center;justify-content:space-between;margin-bottom:4px}.dblite-key-sheet header strong{font-size:14px}
     .dblite-key-sheet header button{width:24px;height:24px;padding:0;border:1px solid var(--ssp-line);border-radius:5px;background:var(--ssp-panel-2);color:var(--ssp-text);font:16px/20px 'Segoe UI',sans-serif;cursor:pointer}
     .dblite-key-sheet h3{margin:8px 0 3px;font:700 11px/1.2 'Segoe UI',sans-serif;text-transform:uppercase;letter-spacing:.04em;color:var(--ssp-accent)}

@@ -7,6 +7,25 @@
   if (window.DBLiteSpace) return;
   const KEY = 'dblite-space', RATIO = 1185 / 813, MAX_PROPS = 12, L = window.DBLiteLooks;
   const small = value => value > 0 && value <= 4;
+  const SLEEVE_KEY = 'dblite-personal-sleeve';
+  let sleeveImage = '';
+  try { const saved = localStorage.getItem(SLEEVE_KEY); if (/^data:image\/jpeg;base64,[a-z0-9+/=]+$/i.test(saved)) sleeveImage = saved; } catch {}
+  async function setSleeve(file) {
+    let image = '';
+    if (file) {
+      if (!['image/jpeg','image/png','image/webp'].includes(file.type) || file.size > 12 * 1024 * 1024) throw Error('Choose a PNG, JPEG or WebP under 12 MB.');
+      const bitmap = await createImageBitmap(file);
+      try {
+        const canvas = document.createElement('canvas'); canvas.width = 354; canvas.height = 516;
+        const scale = Math.max(canvas.width / bitmap.width, canvas.height / bitmap.height);
+        canvas.getContext('2d').drawImage(bitmap, (354 - bitmap.width * scale) / 2, (516 - bitmap.height * scale) / 2, bitmap.width * scale, bitmap.height * scale);
+        image = canvas.toDataURL('image/jpeg', 0.88);
+      } finally { bitmap.close(); }
+    }
+    if (image) localStorage.setItem(SLEEVE_KEY, image); else localStorage.removeItem(SLEEVE_KEY);
+    sleeveImage = image;
+    if (image) options({ sleeves:true }); else draw();
+  }
   const POWER_KEY = 'dblite-lighter-effects';
   const powerChoice = v => v === 'on' || v === 'off' ? v : 'auto';
   const weak = !(navigator.hardwareConcurrency >= 8) && (small(navigator.hardwareConcurrency) || small(navigator.deviceMemory));
@@ -70,7 +89,7 @@
   // Everything read back or shared passes here.
   function clean(raw) {
     const v = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
-    return { on: v.on === true, seeded: v.seeded === true, tilt: Math.round(num(v.tilt, 0, 60, 24)), yaw: Math.round(num(v.yaw, -180, 180, 0)), zoom: num(v.zoom, 0.6, 3, 1), px: num(v.px, -1, 1, 0), py: num(v.py, -1, 1, 0), rarity: rarityId(v.rarity) || 'plain', rarityOpp: v.rarityOpp === true, sleeves: v.sleeves !== false, cards: v.cards !== false, table: typeof v.table === 'string' && Object.hasOwn(TABLES, v.table) ? v.table : 'walnut', finish: typeof v.finish === 'string' && Object.hasOwn(FINISHES, v.finish) ? v.finish : 'plain', moves: ['off', 'quiet', 'full'].includes(v.moves) ? v.moves : 'full',
+    return { on: v.on === true, seeded: v.seeded === true, tilt: Math.round(num(v.tilt, 0, 60, 24)), yaw: Math.round(num(v.yaw, -180, 180, 0)), zoom: num(v.zoom, 0.6, 3, 1), px: num(v.px, -1, 1, 0), py: num(v.py, -1, 1, 0), rarity: rarityId(v.rarity) || 'plain', rarityOpp: v.rarityOpp === true, sleeves: v.sleeves !== false, ...(v.sleeveGloss === true ? { sleeveGloss: true } : {}), cards: v.cards !== false, table: typeof v.table === 'string' && Object.hasOwn(TABLES, v.table) ? v.table : 'walnut', finish: typeof v.finish === 'string' && Object.hasOwn(FINISHES, v.finish) ? v.finish : 'plain', moves: ['off', 'quiet', 'full'].includes(v.moves) ? v.moves : 'full',
       props: (Array.isArray(v.props) ? v.props : []).filter(p => p && typeof p === 'object' && typeof p.kind === 'string' && Object.hasOwn(KINDS, p.kind)).slice(0, MAX_PROPS)
         .map(p => ({ kind: p.kind, x: num(p.x, -2, 2, 0.6), y: num(p.y, -0.3, 1.2, 0.5), size: num(p.size, 0.4, 2.5, 1), turn: num(p.turn, -7, 7, 0) }))
         .concat(Array.isArray(v.props) ? v.props.filter(p => p?.kind === 'duel-coin').slice(0, 1).map(p => ({ kind: p.kind, x: num(p.x, -2, 2, 0), y: num(p.y, -0.3, 1.2, 0.5) })) : []) };
@@ -115,7 +134,7 @@
   .dblite-own[data-space] .od-cell>.od-card>.face::after{background-size:auto,360px!important}
   .dblite-own[data-space] .od-cell>.od-card>:not(.face):not(.sp-relief){transform:translateZ(.6px)}
   .dblite-own[data-space] .od-cell>:is(.od-fstat,.od-count){zoom:2}
-  .dblite-own[data-space] .od-cell>.od-fstat{transform:translateZ(calc(var(--pile,0px)*.5 + 12px)) rotateZ(var(--un,0deg)) scale(.5)!important;transform-origin:50% 100%}
+  .dblite-own[data-space] .od-cell>.od-fstat{transform:translateZ(calc(var(--pile,0px)*.5 + var(--sp-tipz,0px) + 12px)) rotateZ(var(--un,0deg)) scale(.5)!important;transform-origin:50% 100%}
   /* A pile's count stands up on the pile's top, near its corner, and faces the camera (turned back by the board's turn and tilt): lying
      flat over the pile it was seen edge-on, small and away from its pile, from a low side view (user, 2026-11-29). Its zoom (2, below)
      doubles every length of its transform: the pile's height is halved for it (it stood a whole pile's height above the pile). */
@@ -135,7 +154,7 @@
   .dblite-own[data-space] .od-card.sp-tip{--shine:var(--sp-shine,.2)}
   .dblite-own[data-space] .od-board.sp-back::after{top:auto;bottom:calc(100% + var(--g)*1.6);transform-origin:50% 100%;transform:rotateX(90deg)}
   .sp-hand,.sp-hand *{cursor:pointer!important}.sp-grab,.sp-grab *{cursor:grabbing!important}
-  html:not(.dblite-low-power) .dblite-own[data-space=cards] .od-hand .od-card.sp-tip>:is(.face,.art){transform:perspective(600px) rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg))}
+
   .sp-canvas{position:absolute!important;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:2!important}
   .dblite-own[data-space] .od-stage>:is(.od-hand,.od-opphand,.od-handtools){z-index:3}
   /* The opponent's hand over the table's surface (the board's ::before, which runs under the whole stage), under the things on it
@@ -162,6 +181,9 @@
   .sp-object-menu label{display:flex;align-items:center;justify-content:space-between;gap:5px}.sp-object-menu input{width:5em}
   .dblite-appearance .sp-add{display:flex;flex-wrap:wrap;gap:4px 12px;padding:4px 0}.dblite-appearance .sp-add .play{padding:2px 0;color:var(--la)}.dblite-appearance .sp-add .play:hover{text-decoration:underline}`;
   const CARD_CSS = `
+  .dblite-own[data-sp-sleeves] .sp-personal-back{background-image:var(--sp-back-image,var(--sp-original-back))!important}
+  .dblite-own[data-sp-gloss] :is(.sp-personal-back,.od-hand>.od-card) {box-shadow:inset 1px 1px 3px #ffffff77,inset -1px -1px 2px #1118}
+  .dblite-own[data-sp-gloss] .sp-personal-back{background-image:linear-gradient(112deg,transparent 15%,#ffffff24 35%,transparent 55%),var(--sp-back-image,var(--sp-original-back))!important}
   .dblite-own[data-sp-sleeves] :is(.od-hand,.od-opphand,.od-cell.pile)>.od-card{outline:max(2px,var(--sp-rim,2px)) solid var(--sp-sleeve,#293345);outline-offset:0}
   .dblite-own[data-sp-sleeves] .od-hand>.od-card{--sp-rim:calc(var(--hw,80px) * .025);--sp-sleeve:var(--sp-own-sleeve,#293345)}
   .dblite-own[data-sp-sleeves] .od-opphand>.od-card{--sp-sleeve:var(--sp-opp-sleeve,#293345)}
@@ -338,7 +360,16 @@
     }
     root.toggleAttribute('data-sp-look', on);
     root.toggleAttribute('data-sp-sleeves', on && set.sleeves);
-    if (on && set.sleeves && !light) sleeveColours(root);
+    root.toggleAttribute('data-sp-gloss', on && set.sleeves && set.sleeveGloss === true);
+    if (!light) {
+      if (sleeveImage && on && set.sleeves) {
+        if (root._spSleeve !== sleeveImage && /^data:image\/jpeg;base64,[a-z0-9+/=]+$/i.test(sleeveImage)) {
+          root.style.setProperty('--sp-back-image', `url("${sleeveImage}")`);
+        }
+        root._spSleeve = sleeveImage;
+      } else if (root._spSleeve) { root.style.removeProperty('--sp-back-image'); root._spSleeve = ''; }
+      if (on && set.sleeves) sleeveColours(root);
+    }
     if (on) {
       const x = 50 - 26 * Math.cos((set.yaw + set.tilt) * Math.PI / 180) + set.px * 8 + (set.zoom - 1) * 3;
       const y = 22 + set.tilt * 0.75 + set.py * 10;
@@ -378,7 +409,9 @@
       box.className = 'sp-relief'; box.style.cssText = `left:${sx / 8.13}%;top:${sy / 11.85}%;width:${sw / 2.71}%;height:${sh / 3.95}%;--h:${h}px`;
       box.append(c); card.append(box);
     };
-    if (!card.querySelector(':scope>.od-fighole')) part(97, 216, 618, 618, 9); part(58, 54, 697, 78, 5);
+    // Off (user, 2026-12-02): the picture and the name lifted off the card looked wrong (a doubled reflection, the name over the
+    // Watcher's notes); the print stays on the card, lit by the pointer's light. `part` stays for a later trial.
+    void part;
   }
   // Called after every drawing of the view, and when its size, look or these settings change.
   function cameraTransform(P, s) {
@@ -1087,7 +1120,14 @@
     const ms = travel(Math.hypot(dx, dy));
     Object.assign(ghost.style, { left: `${to.x + cam.W / 2 - w / 2}px`, top: `${cam.H - to.y - h / 2}px`, width: `${w}px`, height: `${h}px`, translate: 'none', rotate: 'none', scale: 'none', transform: end });
     over.append(ghost);
-    ghost.animate?.([{ transform: `translate3d(${dx}px,${dy}px,${z}px)` }, { transform: end }], { duration: ms, easing: E.out });
+    // Going face-down into an Extra Deck or a Deck, a sleeve laid on it (own-duel.js layBack): it turns over on its way, edge-on at 35 % of
+    // it, its sleeve shown from there, flat again by 70 %, and waits there as its sleeve. Turned over already (dragged over the pile): as it is.
+    const laid = ghost.querySelector(':scope>.od-turnback.od-down'), back = laid?.style.opacity === '1' ? null : laid;
+    if (back) {
+      const way = (k, ry, more = {}) => ({ transform: `translate3d(${(dx * k).toFixed(1)}px,${(dy * k).toFixed(1)}px,${z}px)${turn} rotateY(${ry}deg)`, ...more });
+      ghost.animate?.([way(1, 0), way(0.65, 90, { offset: 0.35 }), way(0.3, 0, { offset: 0.7 }), way(0, 0)], { duration: ms, easing: E.out });
+      back.animate?.([{ opacity: 0 }, { opacity: 0, offset: 0.35 }, { opacity: 1, offset: 0.35 }, { opacity: 1 }], { duration: ms, easing: E.out, fill: 'forwards' });
+    } else ghost.animate?.([{ transform: `translate3d(${dx}px,${dy}px,${z}px)` }, { transform: end }], { duration: ms, easing: E.out });
     if (down) { const dim = document.createElement('div'); dim.className = 'od-turndim'; ghost.append(dim); dim.animate?.([{ opacity: 0 }, { opacity: 0.5, offset: 0.6 }, { opacity: 0.5 }], { duration: ms, fill: 'forwards' }); }
     return true;
   }
@@ -1106,13 +1146,18 @@
     over.append(ghost);
     // The card that lay on top stays there until the next one lies on it, as it lay (face-down stays face-down: a banished face-down
     // top showed its face under the next one for 0.4 s, traced).
+    // Going face-down into an Extra Deck or a Deck, a sleeve laid on it (own-duel.js layBack): it turns over on its way (as hold does).
+    const back = ghost.querySelector(':scope>.od-turnback.od-down');
     if (far < 14) {
+      if (back) back.style.opacity = '1';
       const under = document.createElement('div'); under.className = 'sp-under'; under.setAttribute('aria-hidden', 'true');
       for (const k of ['data-key', 'data-card-id', 'data-spot']) ghost.removeAttribute(k);
       ghost.className = 'od-card' + kept; ghost.style.cssText += `;left:0;top:0;transform:${theirs ? 'rotate(180deg)' : 'none'};position:relative`; under.append(ghost); cell.prepend(under); setTimeout(() => under.remove(), 420); return true;
     }
-    const at = (x, y) => ({ transform: `translate3d(${x.toFixed(1)}px,${y.toFixed(1)}px,${z}px)${theirs ? ' rotate(180deg)' : ''}` });
-    const run = ghost.animate([at(dx, dy), at(0, 0)], { duration: Math.round(travel(far)), easing: E.out, fill: 'forwards' });
+    const at = (x, y, ry = null, more = {}) => ({ transform: `translate3d(${x.toFixed(1)}px,${y.toFixed(1)}px,${z}px)${theirs ? ' rotate(180deg)' : ''}${ry == null ? '' : ` rotateY(${ry}deg)`}`, ...more });
+    const duration = Math.round(travel(far));
+    const run = ghost.animate(back ? [at(dx, dy, 0), at(dx * 0.65, dy * 0.65, 90, { offset: 0.35 }), at(dx * 0.3, dy * 0.3, 0, { offset: 0.7 }), at(0, 0, 0)] : [at(dx, dy), at(0, 0)], { duration, easing: E.out, fill: 'forwards' });
+    back?.animate?.([{ opacity: 0 }, { opacity: 0, offset: 0.35 }, { opacity: 1, offset: 0.35 }, { opacity: 1 }], { duration, easing: E.out, fill: 'forwards' });
     run.onfinish = () => ghost.remove(); setTimeout(() => ghost.remove(), 900);
     return true;
   }
@@ -1148,20 +1193,30 @@
     if (full()) setTimeout(() => shake(1.2), total * 0.95);
     return true;
   }
-  // The hand is gathered, packets of it are drawn over each other three times, and it is fanned out again.
+  // The hand is gathered, packets of it are drawn over each other three times, and it is fanned out again. own-duel.js plays it in two
+  // parts (its hand shuffle): the gather and the packets on the cards as they lay, held stacked until DuelingBook has its new order, then
+  // the spread from the stack into that order (user, 2026-12-02: the new order popped in at the end). Times in ms before the speed;
+  // pose(x, y, z, rz, rx): the card's own place in the stack, moved by so much (px, deg).
   function shuffleHand(hand) {
-    if (!moves() || !hand) return false;
-    const cards = [...hand.querySelectorAll(':scope>.od-card')], b = hand.getBoundingClientRect(), total = (full() ? 700 : 360) * speed();
-    if (cards.length < 2 || typeof cards[0].animate !== 'function') return cards.length < 2;
-    cards.forEach((node, i) => {
-      const r = node.getBoundingClientRect(), dx = b.left + b.width / 2 - r.left - r.width / 2, w = r.width, base = node.style.transform || '', rest = getComputedStyle(node).zIndex;
-      const at = (x, y, z, rz, rx = 0, more = {}) => ({ transform: `${base} translate3d(${x.toFixed(1)}px,${y.toFixed(1)}px,${z.toFixed(1)}px) rotateX(${rx}deg) rotateZ(${rz}deg)`, ...more });
-      const on = k => dx + (i - cards.length / 2) * 1.5 + k, frames = [at(0, 0, 0, 0, 0, { easing: 'cubic-bezier(.4,0,.2,1)' }), at(on(0), 0, i * 2, 0, 10, { offset: 0.22 })];
-      for (let round = 0; round < 3; round++) { const t = 0.22 + round * 0.18, up = (i + round) % 3 === 0; frames.push(up ? at(on(0), -b.height * 0.42, 60 + i, (round % 2 ? 5 : -5), 18, { offset: t + 0.08 }) : at(on(round % 2 ? 2 : -2), 3, i * 2, 0, 10, { offset: t + 0.08 }), at(on(0), 0, up ? 40 + i * 2 : i * 2, 0, 10, { offset: t + 0.17 })); }
-      frames.push(at(on(0), 0, i * 2, 0, 10, { offset: 0.8, easing: 'cubic-bezier(.2,.9,.3,1)' }), at(0, 0, 0, 0));
-      node.animate(frames, { duration: total });
-    });
-    return true;
+    if (!moves() || !hand) return null;
+    const total = full() ? 700 : 360, h = hand.offsetHeight || 0, A = 0.8, at = (o, f) => ({ ...f, offset: o / A });
+    return {
+      d3: true, off: 1.5, gather: total * A, spread: total * (1 - A), first: 'cubic-bezier(.4,0,.2,1)', spreadEase: 'cubic-bezier(.2,.9,.3,1)',
+      // Each packet eases up and back down onto its place; the cards not lifted stay still (their nudges and depth changes read as jitter:
+      // the hand has perspective, so a depth change also moves a card). Seen live: a linear lift met a long frame as a 38 px pop.
+      frames(i, pose) {
+        const rest = pose(0, 0, i * 2, 0, 10), io = 'cubic-bezier(.45,0,.55,1)', frames = [at(0.22, rest)];
+        for (let round = 0; round < 3; round++) {
+          const t = 0.22 + round * 0.18;
+          if ((i + round) % 3) continue;
+          if (frames.at(-1).offset === t / A) frames.at(-1).easing = io; else frames.push(at(t, { ...rest, easing: io }));
+          frames.push(at(t + 0.08, { ...pose(0, -h * 0.42, i * 2 + 24, round % 2 ? 5 : -5, 18), easing: io }), at(t + 0.17, rest));
+        }
+        frames.push(at(A, rest));
+        return frames;
+      },
+      start: (i, pose) => pose(0, 0, i * 2, 0, 10)
+    };
   }
   function ring(p, tint, r, wait = 0, dur = T.t4, fade = 0.8) { animate({ wait, for: dur, marks: t => [{ x: p.x, y: p.y, tint, r: r * (0.45 + 0.75 * (1 - (1 - t) ** 3)), fade: fade * (1 - t) ** 1.5 }] }); }
   // Shaken and chipped in Full show only (cast.js, when it is there).
@@ -1397,7 +1452,7 @@
     // Tipped to its very edge its lowest corner stays above the mat (user, 2026-11-27: cards sank into the table): lifted by as much as
     // the tip takes that corner down (half its height by the X turn, half its width by the Y turn), 10 px at least.
     const rx = -(def ? x : y) * 9 * turned, ry = (def ? -y : x) * 9 * turned, sink = size[1] / 2 * Math.sin(Math.abs(rx) * Math.PI / 180) + size[0] / 2 * Math.sin(Math.abs(ry) * Math.PI / 180);
-    // A hand card turns its face only (no rule of the hand reads --z), so its lift is written on the field alone.
+    // Hand cards stay aligned with their sleeves. Only cards on the field gain height.
     const cell = card.parentElement?.classList.contains('od-cell') ? card.parentElement : null, up = Math.max(10, Math.ceil(sink + 3));
     tipSet(card, '--rx', `${rx.toFixed(1)}deg`); tipSet(card, '--ry', `${ry.toFixed(1)}deg`); if (cell) tipSet(card, '--z', `calc(var(--sp-lift,2px) + ${up}px)`);
     if (!low) { tipSet(card, '--mx', `${Math.round(x * 50 + 50)}%`); tipSet(card, '--my', `${Math.round(y * 50 + 50)}%`); }
@@ -1735,7 +1790,8 @@
     const rare = row(box, 'Finish', choice([...R.presets().map(p => [p.id, p.label]), ...mix], v => options({ rarity: v })));
     const opp = row(box, "Opponent's cards too", choice([['', 'Off'], ['on', 'On']], v => options({ rarityOpp: v === 'on' })));
     const sleeves = row(box, 'Sleeves', choice([['on', 'On'], ['', 'Off']], v => options({ sleeves: v === 'on' })));
-    return () => { rare.value = set.rarity; opp.value = set.rarityOpp ? 'on' : ''; sleeves.value = set.sleeves ? 'on' : ''; };
+    const gloss = row(box, 'Sleeve shine', choice([['on', 'On'], ['', 'Off']], v => options({ sleeveGloss: v === 'on' })));
+    return () => { gloss.value = set.sleeveGloss ? 'on' : ''; rare.value = set.rarity; opp.value = set.rarityOpp ? 'on' : ''; sleeves.value = set.sleeves ? 'on' : ''; };
   }
   function controls(section, row, choice, button) {
     const box = section('3D table'), on = choice([['', 'Flat'], ['on', '3D']], v => { change({ on: v === 'on' }); sync(); }); row(box, 'Board', on);
@@ -1759,5 +1815,5 @@
   });
   // Who draws the cards' rarities: DBuddy when its foils are on (ours then step aside where it decorates a card), else Spellspeed.
   const rarityOwner = () => window.DBLiteRules?.dbuddy?.().foils ? 'dbuddy' : 'spellspeed';
-  window.DBLiteSpace = { lowPower, lighterEffects: () => lighter, setLighterEffects, slowTable: () => slowTable, rarityOwner, draw, land, path, hold, leave, shuffle, shuffleHand, summon, felt, attack, roll, controls, lookControls, done: () => { arranging = false; }, clean, get: () => clean(set), use: v => change(clean(v)), tryTable, glide, glideStats, add, clearProps, kinds: KINDS, place, toScreen, toTable, camera: () => cam, busy: () => moving.size + (alive === 2 ? 1 : 0), rarities, rarityOf, finishFor, setRarity, rarityEntries: () => Array.from(rarityCards), resetRarities };
+  window.DBLiteSpace = { setSleeve, hasSleeve: () => !!sleeveImage, lowPower, lighterEffects: () => lighter, setLighterEffects, slowTable: () => slowTable, rarityOwner, draw, land, path, hold, leave, shuffle, shuffleHand, summon, felt, attack, roll, controls, lookControls, done: () => { arranging = false; }, clean, get: () => clean(set), use: v => change(clean(v)), tryTable, glide, glideStats, add, clearProps, kinds: KINDS, place, toScreen, toTable, camera: () => cam, busy: () => moving.size + (alive === 2 ? 1 : 0), rarities, rarityOf, finishFor, setRarity, rarityEntries: () => Array.from(rarityCards), resetRarities };
 })();

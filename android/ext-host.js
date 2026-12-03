@@ -264,19 +264,24 @@
   }
   // The page's own controls: what a floating extension element must not cover. Hidden ones do not count, nor
   // anything inside the extensions' elements. Measured once per layout pass.
+  // Also the panels the player reads (Spellspeed's Deck history, Opening odds, Customize: dialogs), whatever their size: only
+  // controls were kept clear and a panel's text is none, so Custom Card Tools' dock sat on the Deck history's lines (phone QA
+  // 2026-12-02). A panel that leaves no room is given up before the controls are (place()).
   const CONTROLS = 'button,input:not([type=hidden]),select,textarea,a[href],[role=button],[onclick],.menu_btn,img';
+  const PANELS = '[role=dialog],.dblite-solo-settings';
   function pageControls() {
     const out = [], vw = innerWidth, vh = innerHeight;
-    for (const el of document.querySelectorAll(CONTROLS)) {
+    for (const el of document.querySelectorAll(`${CONTROLS},${PANELS}`)) {
       if (el.closest('[data-spellspeed-extension-ui]')) continue;
       const r = el.getBoundingClientRect();
       if (r.width < 4 || r.height < 4 || r.right <= 0 || r.bottom <= 0 || r.left >= vw || r.top >= vh) continue;
-      if (r.width * r.height > vw * vh * 0.35) continue; // backgrounds and big pictures are not controls
+      const panel = el.matches(PANELS);
+      if (r.width * r.height > vw * vh * 0.35 && !panel) continue; // backgrounds and big pictures are not controls
       const style = getComputedStyle(el);
       // DuelingBook's buttons are see-through inputs (opacity 0) over drawn ones, greyed out ones without pointer
       // events: still buttons the player sees and will tap.
       if (style.visibility === 'hidden' || (el.tagName === 'IMG' && Number(style.opacity) < 0.1)) continue;
-      out.push(r);
+      out.push(panel ? { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height, panel: true } : r);
     }
     return out;
   }
@@ -324,12 +329,14 @@
       const own = el.getBoundingClientRect();
       if (!blocked(rectAt(own.left, own.top, own.width, own.height))) { placed.set(el, { left: own.left, top: own.top, dx: 0, dy: 0, scale: 1 }); return; }
     } else if (!blocked(rectAt(r.left, r.top, r.width, r.height))) { if (!was) placed.set(el, { left: base.left, top: base.top, dx: 0, dy: 0, scale: 1 }); return; }
-    // The nearest free spot, measured unmoved; smaller only when nothing fits at full size.
+    // The nearest free spot, measured unmoved; smaller only when nothing fits at full size; clear of the controls alone when a
+    // panel (a full-screen dialog) leaves no room at all.
     reset(el);
-    for (const s of [1, 0.85, 0.7, 0.55]) {
-      if (s !== 1) el.style.setProperty('scale', String(s), 'important');
+    const controlsOnly = obstacles.filter(o => !o.panel);
+    for (const [s, list] of [1, 0.85, 0.7, 0.55].map(s => [s, obstacles]).concat(controlsOnly.length < obstacles.length ? [1, 0.85, 0.7, 0.55].map(s => [s, controlsOnly]) : [])) {
+      if (s !== 1) el.style.setProperty('scale', String(s), 'important'); else el.style.removeProperty('scale');
       const sr = el.getBoundingClientRect();
-      const spot = findSpot(rectAt(sr.left, sr.top, sr.width, sr.height), obstacles, view);
+      const spot = findSpot(rectAt(sr.left, sr.top, sr.width, sr.height), list, view);
       if (!spot) continue;
       const dx = Math.round(spot.x - sr.left), dy = Math.round(spot.y - sr.top);
       el.style.setProperty('translate', `${dx}px ${dy}px`, 'important');

@@ -134,14 +134,17 @@
       if (chat) return { lane: 'chat', text: [row.username, text.replace(/^"([\s\S]*)"$/, '$1')].filter(Boolean).join(' · ') };
       // Inventory and targeting lines share these words. Only a card movement with a pile as its source qualifies.
       if (/\bfrom (?:opponent.s )?(?:GY|graveyard|banish(?:ed)?|(?:extra )?deck)\b|^(?:\w+\s+){1,2}banished\b/i.test(text))
-        return { lane: 'move', text, name: rules.publicMoveName(text) };
+        {
+          const deckEnd = { 'To B Deck': 'Bottom of Deck', 'To T Deck': 'Top of Deck' }[play.play];
+        return { lane: 'move', text: deckEnd ? deckEnd + ' - ' + text : text, deckEnd, name: rules.publicMoveName(text) };
+      }
     }
     return null;
   }
 
   // The shared tab can already display a remote card face, even when its pixels cannot be read from
   // a script canvas. Animate the card inside the captured board and let the browser composite it once.
-  const TRAVEL_MS = 1380;
+  const flightDuration = () => 540 / Math.sqrt(RATES[speed.value] || 1);
   function recordingFlight(region) {
     const layer = document.createElement('div'); layer.className = 'dblite-video-flight-layer'; layer.setAttribute('aria-hidden', 'true');
     region?.append(layer);
@@ -152,19 +155,15 @@
       if (active === cue) return;
       clear();
       const elapsed = cue ? performance.now() - cue.start : Infinity;
-      if (!cue?.move || elapsed < 0 || elapsed >= TRAVEL_MS) return;
+      if (!cue?.move || elapsed < 0 || elapsed >= flightDuration()) return;
       active = cue;
       const { from, to, image, kind } = cue.move, rect = layer.getBoundingClientRect();
       if (!(rect.width && rect.height)) return;
       const sx = layer.clientWidth / rect.width || 1, sy = layer.clientHeight / rect.height || 1;
-      const size = Math.min(rect.width * .23, rect.height * .25);
-      const width = Math.max(size, Math.min(from.width, to.width)), height = width * 1.455;
-      const center = (a, b, span, limit) => Math.max(span / 2, Math.min(limit - span / 2, (a + b) / 2));
-      const mx = center(from.x + from.width / 2 - rect.left, to.x + to.width / 2 - rect.left, width, rect.width);
-      const my = center(from.y + from.height / 2 - rect.top, to.y + to.height / 2 - rect.top, height, rect.height);
+      const width = Math.min(from.width, to.width), height = width * 1.455;
       const travel = (x, y, w, h) => 'translate3d(' + ((x - width / 2) * sx) + 'px,' + ((y - height / 2) * sy) + 'px,0) scale(' + (w / width) + ',' + (h / height) + ')';
       const endpoint = r => travel(r.x + r.width / 2 - rect.left, r.y + r.height / 2 - rect.top, r.width, r.height);
-      const read = travel(mx, my, width, height), finish = endpoint(to);
+      const finish = endpoint(to);
       card = document.createElement('div'); card.className = 'dblite-video-flight';
       card.style.width = width * sx + 'px'; card.style.height = height * sy + 'px'; card.style.fontSize = width * sx * .105 + 'px';
       const printed = kind === 'native' && image?.matches?.('.cardfront');
@@ -201,18 +200,18 @@
       if (face) card.append(face);
       if (cue.name) card.append(name);
       layer.append(card);
+      const tuck = cue.deckEnd === 'Bottom of Deck';
       const motion = card.animate([
-        { transform: endpoint(from), offset: 0, easing: 'cubic-bezier(.22,.62,.34,1)' },
-        { transform: read, offset: .33 }, { transform: read, offset: .64, easing: 'cubic-bezier(.52,.05,.38,.98)' },
-        { transform: finish, opacity: 1, offset: .92 }, { transform: finish, opacity: 0, offset: 1 }
-      ], { duration: TRAVEL_MS, fill: 'both' });
+        { transform: endpoint(from), clipPath: 'inset(0)', offset: 0, easing: 'cubic-bezier(.22,.62,.34,1)' },
+        { transform: finish, clipPath: tuck ? 'inset(0 0 90% 0)' : 'inset(0)', opacity: 1, offset: .92 }, { transform: finish, opacity: 0, offset: 1 }
+      ], { duration: flightDuration(), fill: 'both' });
       motion.currentTime = elapsed;
       // The replay's after-state is already on screen. Keep that card's layout slot, then
       // uncover its settled real face as the flying copy fades out over the same position.
       arrival = cue.move.arrival?.() || null;
-      if (arrival && elapsed < TRAVEL_MS * .92) {
+      if (arrival && elapsed < flightDuration() * .92) {
         arrival.classList.add('dblite-video-arriving');
-        landing = setTimeout(revealArrival, TRAVEL_MS * .92 - elapsed);
+        landing = setTimeout(revealArrival, flightDuration() * .92 - elapsed);
       }
       const shown = card;
       motion.onfinish = () => { if (card === shown) clear(); };
@@ -244,7 +243,7 @@
       host?.append(panel);
     }
     const now = () => performance.now();
-    function enqueue({ lane, text, name }, move) {
+    function enqueue({ lane, text, name, deckEnd }, move) {
       // Split long chat messages into consecutive subtitles so low-quality exports can show every word.
       const pages = [text];
       if (lane === 'chat' && text.length > 94) {
@@ -257,8 +256,8 @@
       }
       for (const line of pages) {
         const queue = lanes[lane], start = Math.max(now(), queue.at(-1)?.readUntil || 0);
-        const reading = Math.min(5200, Math.max(lane === 'chat' ? 1800 : 1350, line.split(/\s+/).length * 200));
-        queue.push({ text: line, name, move, start, readUntil: start + Math.max(reading, move ? TRAVEL_MS : 0), end: start + Math.max(reading, lane === 'chat' ? 6500 : 3600) });
+        const reading = Math.min(5200, Math.max(lane === 'chat' ? 1800 : 1350, line.split(/\s+/).length * 200)) / (RATES[speed.value] || 1);
+        queue.push({ text: line, name, deckEnd, move, start, readUntil: start + Math.max(reading, move ? flightDuration() : 0), end: start + Math.max(reading, lane === 'chat' ? 6500 : 3600) });
       }
     }
     function sync(pos = position()) {
@@ -277,7 +276,7 @@
         while (queue.length > 1 && queue[1].start <= now() || queue.length && queue[0].end <= now()) queue.shift();
       }
       const moving = lanes.move[0];
-      flight.display(moving?.move && now() >= moving.start && now() < moving.start + TRAVEL_MS ? moving : null);
+      flight.display(moving?.move && now() >= moving.start && now() < moving.start + flightDuration() ? moving : null);
       if (panel) {
         const text = [lanes.move[0]?.text, lanes.chat[0] && 'Chat · ' + lanes.chat[0].text].filter(Boolean).join('\n');
         if (panel.textContent !== text) panel.textContent = text;
@@ -296,7 +295,7 @@
         sync(from);
         const all = plays();
         const moving = lanes.move.at(-1);
-        let wait = moving?.move ? Math.max(0, moving.start + TRAVEL_MS - now()) : 0;
+        let wait = moving?.move ? Math.max(0, moving.start + flightDuration() - now()) : 0;
         for (let i = from; i < to; i++) {
           const caption = publicCaption(all[i]);
           if (caption) wait = Math.max(wait, (lanes[caption.lane].at(-1)?.readUntil || 0) - now());

@@ -167,7 +167,10 @@ setTimeout(() => document.documentElement.removeAttribute('data-ssp-loading'), 1
     '@ownsounds': () => window.DBETTERApp ? null : searchable(customizeRow('customize-sounds', 'Your own sounds', 'Use your own files for the duel view’s sounds, in Customize.', 'Customize'), 'own sounds files upload custom sound editor customize'),
     '@tools': () => {
       if (window.DBETTERApp) return null;
-      const tools = el('div', 'deck-tools'); tools.append(el('h2', '', 'Deck builder tools'), el('p', 'note', 'Show me opens DuelingBook and points at the tool.'));
+      // The Guide's own entry sits here too, on the All settings page (users look under the deck builder, not under Start-up):
+      // it stays after the in-page button hides itself at 15 of 15 or is switched off above.
+      const tools = el('div', 'deck-tools'); tools.append(el('h2', '', 'Deck builder tools'), el('p', 'note', 'The Guide lists every tool with a checklist and a tour. Show me opens DuelingBook and points at one tool.'));
+      const guideRow = el('div', 'actions'); guideRow.append(button('🧭 Open the guide', 'guide-open-deck', () => openGuide())); tools.append(guideRow);
       const grid = el('div', 'tool-grid');
       for (const [item, name] of [['access', 'Access · Starters · Ideas'], ['lab', 'Summon Lab'], ['describe', 'Describe'], ['odds', 'Opening odds'], ['siding', 'Siding patterns'], ['history', 'Deck history']]) {
         const tile = el('div', 'tool-tile'); const show = button('Show me', '', () => openGuide(item)); show.dataset.guideItem = item; show.setAttribute('aria-label', 'Show me ' + name);

@@ -99,7 +99,7 @@
       'Summon Lab: a clear Back to search button, and Esc closes it.',
       'Fixes: right-click in the deck builder search always moves the card, the "is typing" line no longer covers the chat, and pile counts stay off your hand.']],
     ['0.9.2', ['Opening odds: how often this deck opens with a starter, beside Solo in the deck builder.',
-      'Siding patterns: the cards you side in and out for each matchup, with a PDF to print.',
+      'Siding patterns: the cards you side in and out for each matchup, with a PDF or pictures to print, save or share.',
       'Replays load ahead in the background, so the timeline jumps to a play faster.']]
   ]);
   globalThis.SpellspeedWelcome = { icons, groups, normal, news };

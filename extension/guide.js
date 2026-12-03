@@ -12,7 +12,7 @@
     search: 'Type a name or words from the card text, or use the filters, then Search. Results use the space beside your deck.',
     describe: 'Under More options, describe cards in plain words, like “spellcaster that searches”. Each part becomes a chip you can remove.',
     recent: '↶ goes back to your previous search. Recent lists your last ten.',
-    links: 'Names, Types and Levels in the card text are links: click one to list the matching cards. Point at a quoted name to see that card.',
+    links: 'Names, Types and Levels in the card text are links: click one to list the matching cards. Point at a quoted name to see that card. Middle click a card, or press 📌 on the card, to keep it in the panel.',
     access: 'Point at a card, then click Access under its text: every card that can get it out of the Deck. ⚙ sets what counts.',
     starters: 'Starters lists the cards that reach this one from your opening hand, alone or in two steps. Sure lines come first.',
     ideas: 'Ideas lists every line of one or two cards that gets this card, with what each line needs.',
@@ -20,7 +20,7 @@
     labMain: 'In Summon Lab, choose From my Main Deck, then Find: the Extra Deck monsters your Main Deck can make.',
     odds: '🎲 shows how often this deck opens with a starter. Mark the starters (S) and the rest, or let Suggest roles do it.',
     lines: 'In Solo, the Line view in the Actions panel (Classic look: Line, under the card text) goes back to any step, plays the line again, saves it for this deck and shares it as a code.',
-    siding: '⇄ keeps your siding plan for each matchup, going first and second, with a PDF to print. It needs a Side Deck.',
+    siding: '⇄ keeps your siding plan for each matchup, going first and second, with a PDF or pictures to print, save or share. It needs a Side Deck.',
     history: '🕘 keeps every saved version of this deck, shows what changed, and loads an older one.',
     chat: "💬 sets this deck's own quick chat lines. They come first in the 💬 Chat wheel in duels."
   };
@@ -36,7 +36,7 @@
   };
   const first = (...selectors) => { for (const selector of selectors) { const node = [...document.querySelectorAll(selector)].find(visible); if (node) return node; } return null; };
   const ready = () => visible(query('#deck_constructor')) && !!query('#deck_constructor .dblite-builder-search');
-  const buttonWanted = () => config.guideButton !== false && done.size < ids.length;
+  const buttonWanted = () => config.guideButton !== false && (done.size < ids.length || !!window.DBETTERApp);
   const playing = () => !!window.duel_active && !!window.duelist && !window.replay && /^duel_start/.test(window.currentLabel || '') && visible(query('#duel'));
   const chips = () => !!query('.dblite-describe-chips')?.children.length;
   const labelShows = id => [...document.querySelectorAll('.dblite-fetch-label')].some(node => new RegExp('^⤺\\s*' + ({ access: 'Access to', starters: 'Starters for', ideas: 'Ideas for' }[id])).test(node.textContent.trim()));
@@ -69,7 +69,7 @@
     if (!dock) return;
     dock.querySelector('progress').value = done.size;
     dock.querySelector('.dbetter-guide-progress').textContent = done.size === ids.length
-      ? `All ${ids.length} tried · the Guide button now hides itself; open the Guide from the Spellspeed menu`
+      ? window.DBETTERApp ? `All ${ids.length} tried. Reopen Guide above Solo.` : `All ${ids.length} tried · the Guide button now hides itself; open the Guide from the toolbar icon → All settings → Decks & card text`
       : `${done.size} of ${ids.length} tried · each one ticks itself when you use it, or mark it done`;
     dock.querySelectorAll('[data-item]').forEach(row => {
       const used = done.has(row.dataset.item); row.classList.toggle('is-done', used);
@@ -156,7 +156,7 @@
         step(() => first('.dblite-lab-mode'), 'Choose From my Main Deck.', () => { const select = query('.dblite-lab-mode'); if (select) { select.value = 'deck'; select.dispatchEvent(new Event('change', { bubbles: true })); } }, () => query('.dblite-lab-mode')?.value === 'deck'),
         step(() => first('.dblite-lab-find'), 'Find.', () => first('.dblite-lab-find')?.click(), tried)]; break;
       case 'odds': steps = [clickControl(id, 'Open Opening odds.'), step(() => [...document.querySelectorAll('section.dblite-odds .dblite-odds-tabs button')].find(node => visible(node) && node.textContent.trim() === 'Cards and roles') || first('.dblite-odds-tabs'), 'In Cards and roles, mark the starters (S) and the rest, or press Suggest roles.')]; break;
-      case 'siding': steps = [clickControl(id, 'Open Siding patterns.'), step(() => first('.dblite-siding-list'), 'Add a matchup, choose what goes in and out for game 2 and 3, then Export PDF.')]; break;
+      case 'siding': steps = [clickControl(id, 'Open Siding patterns.'), step(() => first('.dblite-siding-list'), 'Add a matchup, choose what goes in and out for game 2 and 3, then Download PDF, or save or share it as images.')]; break;
       case 'history': steps = [clickControl(id, 'Open Deck history.'), step(() => panel(id), 'Each save adds a version. Compare two versions, or load an older one.')]; break;
       case 'chat': steps = [clickControl(id, 'Open quick chat for this deck.'), step(() => panel(id), 'Up to eight lines for this deck, shown first in the duel’s 💬 Chat wheel.')]; break;
       case 'lines': steps = [step(() => first('.sa-tool[data-for=button]', 'div.dblite-solo-launch > button'), 'Start Solo with this deck. After your first play, press Line in the Actions panel.')]; break;

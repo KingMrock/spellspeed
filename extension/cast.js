@@ -66,7 +66,7 @@
   .od-cell>.od-fig>.body>canvas{backface-visibility:visible}
   /* Its card's numbers stay in front of what stands. */
   .dblite-own[data-space] .od-cell>.od-fstat{transition:transform .2s}
-  .dblite-own[data-space] .od-cell:has(>.od-fig.stands)>.od-fstat{transform:translateZ(20px) rotateZ(var(--un,0deg)) translateY(calc(var(--td,.44)*8px)) scale(.5)!important}
+  .dblite-own[data-space] .od-cell:has(>.od-fig.stands)>.od-fstat{transform:translateZ(calc(var(--sp-tipz,0px) + 20px)) rotateZ(var(--un,0deg)) translateY(calc(var(--td,.44)*8px)) scale(.5)!important}
   .od-castmark.press{border-radius:10px;box-shadow:0 0 16px 5px #000b}
   html.dblite-low-power .od-castmark.press{box-shadow:none}
   .sp-rise{position:fixed;z-index:31;pointer-events:none!important;contain:layout style}.sp-rise *{pointer-events:none!important;box-sizing:border-box}
@@ -333,25 +333,27 @@
     if (had) return keepFigure(key, had);
     return keepFigure(key, (async () => {
       try {
-        // A Spell or a Trap is only ever its paper tile: no mask is looked for.
-        const [img, mask] = await Promise.all([ready(artOf(info)), isToken(info) || !isMonster(info) ? null : maskFor(picture(info))]);
+        // A Spell or Trap uses the packed mask too (its declaration, `declare`), unless the mask is nearly the whole picture (a scene).
+        const [img, mask] = await Promise.all([ready(artOf(info)), isToken(info) ? null : cutMask(info)]);
         if (img) { const cut = mask ? await baked(img, mask, isPend(info), 0, simple) : null; if (cut) { await breathe(); inkFor(cut, 0); } return { img, cut, simple, tile: null }; }
       } catch {}
       figures.delete(key); return null;
     })());
   }
+  async function cutMask(info) { const mask = await maskFor(picture(info)); return mask && (isMonster(info) || !wholeArt(mask)) ? mask : null; }
   const within = (promise, ms) => Promise.race([promise, new Promise(done => setTimeout(done, ms, null))]);
   const tileOf = (f, info) => (f.tile ||= bake(f.img, null, isPend(info), 0, f.simple));
+  // The same tile, made in steps so that the page breathes between them (a declaration waits for it only a moment).
+  const tileSoon = (f, info) => (f.tileBake ||= baked(f.img, null, isPend(info), 0, f.simple).then(t => (f.tile ||= t), () => null));
   const soon = fn => (window.requestIdleCallback ? requestIdleCallback(fn, { timeout: 1500 }) : setTimeout(fn, 60));
   // Baked once seen, in idle time, if it is still seen then: `still` (own-duel.js) says whether the viewer still reads that copy with
   // that picture; without it, only a card still standing where it was told.
   function warm(info, still) {
-    if (riseOff() || !open(info) || !isMonster(info) || !wanted(info) || figures.has(printOf(info))) return;
+    if (riseOff() || !open(info) || !(isMonster(info) || declares(info)) || !wanted(info) || figures.has(printOf(info))) return;
     const seen = typeof still === 'function' ? still : () => known.get(info.key) === info.zone;
-    // A Spell or Trap is never drawn as a figure (its activation lifts the card itself). Its paper tile too when that is what it will
-    // show (a monster without a mask): baked in idle time,
-    // never when it is played (a bake took 100-300 ms there: seen live).
-    soon(() => { let ok = false; try { ok = seen() === true; } catch {} if (!ok || riseOff()) return; figureOf(info).then(f => { if (f && (!f.cut || !isMonster(info))) soon(() => { try { if (seen() === true) tileOf(f, info); } catch {} }); }); });
+    // A Spell or Trap too (its declaration lifts its cut-out a little, `declare`). The paper tile when that is what it will show (a card
+    // without a mask): baked in idle time, never when it is played (a bake took 100-300 ms there: seen live).
+    soon(() => { let ok = false; try { ok = seen() === true; } catch {} if (!ok || riseOff()) return; figureOf(info).then(f => { if (f && !f.cut) soon(() => { try { if (seen() === true) { if (isMonster(info)) tileOf(f, info); else tileSoon(f, info); } } catch {} }); }); });
   }
 
   // ---------- Where a card stands ----------
@@ -478,7 +480,7 @@
     };
     const ink = copySheet(inkFor(f, s.turn), s.w * zoom, s.h * zoom); if (ink) fig.hole.append(ink.c);
     if (!simple) put(fig.shade, f.shadow);
-    if (s.v === 'space' && !simple) {
+    if (s.v === 'space' && !simple && !s.thin) {
       // One paper figure with a thickness: its outline again behind it, a pixel apart and darker further back, so its side reads as
       // one solid wall. No copies of the art stand off it (they read as the same picture stacked up, user 2026-11-30); its nearer
       // parts are shaded on the figure itself. Thinner when many stand.
@@ -728,6 +730,72 @@
   function guardSoon() { if (!guardTimer && showing()) guardTimer = setTimeout(guard, 250); }
   document.addEventListener('visibilitychange', () => { if (!document.hidden) return; for (const fig of [...standing.values()]) if (!fig.keep || mode() !== 'standing') drop(fig); });
 
+  // ---------- A declared Spell or Trap ----------
+  // A Spell or Trap that is declared on its zone in public (own-duel.js playEffect: an activation, an effect declared, a Trap turned up
+  // and activated) lifts its art a little out of its card, with the view's own activation (swell and sweep, 600 ms) as it is. With the
+  // packed mask it is the cut-out; without a usable one (none packed, or nearly the whole picture) the whole art window as a paper tile
+  // at the same small amplitude (docs/spellspeed-night-direction.md section 3, fallback). Never a figure that stands, never the
+  // table's camera (no `felt`), and nothing at all in Calm show, in the lighter tier, for reduced motion, for a card this viewer may not
+  // read, or when the picture is not ready in a moment: a late figure is not shown.
+  // The one switch of the paper fallback; off, only a card with a packed mask lifts.
+  const PAPER_FALLBACK = true;
+  const spellTrap = info => !!pick(TYPE, info?.record?.card_type);
+  // Off for 0.9.5 (user, 2026-12-02): on the 3D table a declared card's art once went dark, and the paper lift of a card with no
+  // usable mask felt wrong. Kept in the code for a later round; while off, a Spell or Trap is never prepared nor lifted.
+  // Only the test suite can turn it on (a hook read once at load); players have no way to.
+  const SPELL_TRAP_LIFT = globalThis.DBLiteCastTest?.spellTrapLift === true;
+  const declares = info => SPELL_TRAP_LIFT && spellTrap(info) && !lowPower();
+  // Those out, and those waiting for their picture.
+  let waitingDeclared = 0;
+  const declaring = () => { let n = waitingDeclared; for (const fig of standing.values()) if (fig.decl) n++; return n; };
+  // Its amplitude: about a third of a monster's held pose (6 % of the card: night-direction), a paper tile less again; on the 3D table
+  // it stays in its card's plane, lifted off it by a little.
+  const GENTLE = 0.3;
+  function gentle(s, f) {
+    const held = poses(s, f)[1];
+    return [s.v === 'space' ? 0.07 * amount() * (f.tile ? 0.6 : 1) : held[0] * GENTLE, 1 + (held[1] - 1) * GENTLE];
+  }
+  function seatDeclared(node, info, v) {
+    const s = seat(node, info, v); if (!s) return null;
+    s.thin = true; if (v === 'space') s.plane = true;
+    return s;
+  }
+  function showDeclared(fig, delay) {
+    const { s, body } = fig, [lift, k] = gentle(s, fig.f), T = 600, flat = poseOf(s, 0, 1, 0), lifted = poseOf(s, lift, k, 1);
+    const go = (n, frames) => track(fig, play(n, frames, T, 1, delay));
+    fig.state = 'declaring'; fig.decl = true; fig.until = performance.now() + T + delay + 250; guardSoon();
+    go(body, [[0, { transform: flat }], [60, { transform: flat }, OUT], [168, { transform: lifted }, IO], [420, { transform: lifted }, IO], [570, { transform: flat }], [T, { transform: flat }]]);
+    let last = null;
+    for (const n of faces(fig)) last = go(n, veil(n, [[0, { opacity: 0 }], [30, { opacity: 1 }], [570, { opacity: 1 }], [T, { opacity: 0 }]]));
+    go(fig.hole, [[0, { opacity: 0 }], [22, { opacity: 0 }], [50, { opacity: 1 }], [570, { opacity: 1 }], [596, { opacity: 0 }], [T, { opacity: 0 }]]);
+    if (last) after(last, () => drop(fig)); else drop(fig);
+  }
+  function declare(node, info) {
+    const v = view(), spot = cellOf(node)?.dataset.spot;
+    if (!v || !spot || !declares(info) || still() || document.hidden || !wanted(info) || mode(v) === 'off' || rises >= 2 || declaring() >= 2) return;
+    if (!pace()) return;
+    const began = performance.now(), old = standing.get(info.key); if (old) drop(old);
+    const card = () => { const c = cardOf(cellAt(spot), info.id); return c && !c.classList.contains('down') ? c : null; };
+    const ok = () => view() === v && !still() && !document.hidden && mode(v) !== 'off' && !lowPower() && !!card();
+    waitingDeclared++;
+    (async () => {
+      const f = await within(figureOf(info), 200); if (!f || !ok() || f.simple !== lowPower()) return;
+      if (!f.cut && !f.tile && PAPER_FALLBACK) await within(tileSoon(f, info), 160);
+      if (!ok() || standing.has(info.key)) return;
+      const late = performance.now() - began, at = card(), s = at && seatDeclared(at, info, v); if (!s || late > 260) return;
+      const shape = f.cut && poses(s, f.cut)[0][1] <= most(s, f.cut) + 0.001 ? f.cut : PAPER_FALLBACK ? f.tile : null; if (!shape) return;
+      const fig = make(s, shape, info, tintOf(info)); standing.set(info.key, fig);
+      showDeclared(fig, -late);
+    })().catch(() => {}).finally(() => { waitingDeclared--; });
+  }
+  // A redraw built its card again: the figure goes to the new one for the rest of its show, or ends (its card went).
+  function keepDeclared(fig) {
+    const node = cardOf(cellAt(fig.zone), fig.info.id);
+    if (!node || node.classList.contains('down')) { drop(fig); return; }
+    if (node === fig.hole.parentElement && fig.el.isConnected) return;
+    const s = seatDeclared(node, fig.info, view()); if (s) place(fig, s); else drop(fig);
+  }
+
   // ---------- Ink: rings, ticks and the mark of a kind of Summon ----------
   const ATTRIBUTE = { LIGHT: '#ffe27a', DARK: '#b07bff', FIRE: '#ff7a3d', WATER: '#4fb4ff', EARTH: '#d9a15a', WIND: '#6fe39a', DIVINE: '#ffd25a' }, TYPE = { Spell: '#35d0b4', Trap: '#e35bb0' };
   const pick = (map, key) => typeof key === 'string' && Object.hasOwn(map, key) ? map[key] : '';
@@ -890,15 +958,16 @@
     const since = lastSync; lastSync = Date.now();
     const list = Array.isArray(placed) ? placed : [];
     if (!told && mine.chosen && window.DBLiteWatch) { told = true; tellWatch(); }
+    for (const fig of [...standing.values()]) if (fig.decl && view()) keepDeclared(fig);
     if (!list.length || !view()) {
-      for (const fig of [...standing.values()]) drop(fig);
+      for (const fig of [...standing.values()]) if (!fig.decl || !view()) drop(fig);
       for (const n of [...marks]) clearMark(n);
       known = new Map(); if (!list.length) shows.clear(); first = !view();
       return;
     }
     const m = mode(), before = known; known = new Map(list.map(p => [p.key, p.zone]));
     let entries;
-    for (const fig of [...standing.values()]) if (!known.has(fig.key)) fade(fig);
+    for (const fig of [...standing.values()]) if (!known.has(fig.key) && !fig.decl) fade(fig);
     for (const p of list) {
       warm(p);
       const fig = standing.get(p.key);
@@ -987,11 +1056,13 @@
   }
   const SVG = 'http://www.w3.org/2000/svg';
   function drawn(path, size = '0 0 20 20') { const svg = document.createElementNS(SVG, 'svg'), p = document.createElementNS(SVG, 'path'); svg.setAttribute('viewBox', size); svg.setAttribute('aria-hidden', 'true'); p.setAttribute('d', path); svg.append(p); return svg; }
-  // A card on the field is activated: the view draws its own activation (own-duel.js; user, 2026-11-26: the look from before this
-  // file). Here only a monster's standing figure lifts with it, for as long as the card swells. Always false: nothing else is drawn.
+  // A card on the field is declared: the view draws its own activation (own-duel.js; user, 2026-11-26: the look from before this
+  // file). Here a monster's standing figure lifts with it, for as long as the card swells, and a Spell or Trap lifts its cut-out a
+  // little (`declare`). Always false: the swell and the sweep are still the view's.
   function activate(node, info) {
     root = node?.closest?.('.dblite-own') || root;
-    if (!view() || still() || !open(info) || pick(TYPE, info.record?.card_type)) return false;
+    if (!view() || still() || !open(info)) return false;
+    if (spellTrap(info)) { try { declare(node, info); } catch {} return false; }
     const fig = standing.get(info.key), S = fig?.state === 'rest' ? pace() : 0;
     if (S) track(fig, play(fig.body, [[0, { translate: '0 0' }, 'ease-in-out'], [168, { translate: '0 -6px' }], [360, { translate: '0 -6px' }, 'ease-in-out'], [600, { translate: '0 0' }]], 600, S, 0, 'none'));
     return false;

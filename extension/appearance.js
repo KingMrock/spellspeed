@@ -136,6 +136,35 @@
     box.addEventListener('change', () => run(value));
     show(); return box;
   }
+  // A setting's "?" (user, 2026-12-02: a click that unfolds the text in the row felt odd): with a mouse its text shows while the
+  // pointer is on the "?" or the keyboard is on it, as a small box floating under the row, and a click does nothing more; on a
+  // touch screen (no hover: the Android app) a tap shows it and another tap, or a tap elsewhere, hides it. Read at each event, so
+  // a hybrid PC's touch tap and an emulated phone behave as touch.
+  const touchOnly = event => event?.pointerType === 'touch' || (() => { try { return !!window.matchMedia?.('(hover: none), (pointer: coarse)').matches; } catch { return false; } })();
+  function helpTip(help) {
+    const tip = help.querySelector('.hint');
+    const show = on => {
+      if (help.open === on) return;
+      if (on) for (const other of panel?.querySelectorAll('.sp-setting-help[open]') || []) if (other !== help) other.open = false;
+      help.open = on;
+      // Under the row, or over it where the panel's scrolling part ends first.
+      if (on) { const box = help.closest('.body') || panel, seen = box?.getBoundingClientRect?.(), outer = panel?.getBoundingClientRect?.(), room = seen && outer ? { height: seen.height, bottom: Math.min(seen.bottom, outer.bottom) } : seen, row = help.parentElement.getBoundingClientRect(), high = tip.getBoundingClientRect().height;
+        help.classList.toggle('up', !!room?.height && row.bottom + high + 6 > room.bottom && row.top - high - 6 > (panel?.getBoundingClientRect().top ?? 0)); }
+    };
+    help.addEventListener('pointerenter', event => { if (!touchOnly(event)) show(true); });
+    // A mouse click leaves the focus on the "?" without a keyboard ring: only a keyboard focus keeps it open after the pointer goes.
+    const keyed = () => { try { return help.querySelector('summary').matches(':focus-visible'); } catch { return false; } };
+    help.addEventListener('pointerleave', event => { if (!touchOnly(event) && !keyed()) show(false); });
+    help.addEventListener('focusin', () => { if (!touchOnly()) show(true); });
+    help.addEventListener('focusout', event => { if (!help.contains(event.relatedTarget) && !(() => { try { return help.matches(':hover'); } catch { return false; } })()) show(false); });
+    help.querySelector('summary').addEventListener('click', event => { event.preventDefault(); if (touchOnly(event)) show(!help.open); });
+    // A tap anywhere else closes it (once, while it is open).
+    help.addEventListener('toggle', () => {
+      if (!help.open || !touchOnly()) return;
+      const away = event => { if (!help.contains(event.target)) { help.open = false; } if (!help.open) document.removeEventListener('pointerdown', away, true); };
+      document.addEventListener('pointerdown', away, true);
+    });
+  }
   addEventListener('dblite-rarity', () => syncRarities());
   // Escape closes it wherever the focus is (after a click on Customize it is on the button, outside the panel: seen live). A box
   // opened over it (Paste a code) is closed first, by its own Escape.
@@ -144,6 +173,22 @@
     if ([...document.querySelectorAll('.dblite-look-panel[role=dialog]')].some(n => n !== panel)) return;
     closePanel();
   }, true);
+  // In the Android app the panel covers the board, so a tap outside it closes it like a sheet's backdrop, and that tap does nothing
+  // else (a Customize button tapped closes it once). On a computer the board stays the panel's live preview. Phone QA 2026-12-02.
+  addEventListener('pointerdown', event => {
+    if (!panel?.isConnected || !document.documentElement.classList.contains('dbetter-app') || event.target?.closest?.('.dblite-look-panel')) return;
+    if ([...document.querySelectorAll('.dblite-look-panel[role=dialog]')].some(n => n !== panel)) return;
+    event.stopPropagation(); closePanel();
+    const swallow = e => { e.stopPropagation(); e.preventDefault(); };
+    addEventListener('click', swallow, { capture: true, once: true }); setTimeout(() => removeEventListener('click', swallow, true), 800);
+  }, true);
+  // Android's Back key (MainActivity asks the page first): closes the panel. A sub-page of All extension settings goes back first
+  // (screen-settings.js).
+  addEventListener('spellspeed-back', event => {
+    if (event.defaultPrevented || !panel?.isConnected || panel.dataset.section === 'preferences') return;
+    if ([...document.querySelectorAll('.dblite-look-panel[role=dialog]')].some(n => n !== panel)) return;
+    event.preventDefault(); closePanel();
+  });
   // What is hidden for the window's size comes back with a wider one.
   let resizing = 0;
   addEventListener('resize', () => { if (!panel || resizing) return; resizing = requestAnimationFrame(() => { resizing = 0; draw(); }); });
@@ -179,14 +224,20 @@
     const row = (box, title, control, hint) => {
       const r = el('div', 'row'), l = el('label', '', title); control.id = `dblite-appearance-${title.replace(/\W/g, '').toLowerCase()}`; l.htmlFor = control.id;
       if (control.matches('.sp-seg')) { l.id = `${control.id}-label`; control.setAttribute('aria-labelledby', l.id); }
-      r.append(l, control); if (hint) r.append(el('div', 'hint', hint)); box.append(r); return control;
+      r.append(l, control);
+      if (hint) {
+        const help = el('details', 'sp-setting-help'), toggle = el('summary', '', '?'), text = el('div', 'hint', hint);
+        toggle.setAttribute('aria-label', 'About ' + title); text.id = `${control.id}-help`; text.setAttribute('role', 'tooltip'); toggle.setAttribute('aria-describedby', text.id);
+        help.append(toggle, text); r.append(help); helpTip(help);
+      } box.append(r); return control;
     };
     const choice = (options, run) => options.length && options.length <= 4 ? segmented(options, run) : (() => { const s = el('select'); for (const [value, text] of options) { const o = el('option', '', text); o.value = value; s.append(o); } s.addEventListener('change', () => run(s.value)); return s; })();
     const tick = (box, title, hint, get, put) => { const n = el('input'); n.type = 'checkbox'; row(box, title, n, hint); n.addEventListener('change', () => { put(n.checked); draw(); }); return { n, sync: () => { n.checked = get(); } }; };
     // A row hidden where it does nothing (with one line saying why) is still shown once the player has changed it (M'boss, 2026-11-29).
     const gate = (control, inert, changed = false) => { const r = control?.closest?.('.row'); if (r) r.hidden = !!inert && !changed; };
     const folds = [];
-    const scrollTo = d => { body.scrollTop = Math.max(0, d.offsetTop - body.offsetTop); };
+    // The folds scroll on their own, or with the whole panel on a short screen (looks.js, max-height).
+    const scrollTo = d => { if (body.scrollHeight > body.clientHeight) body.scrollTop = Math.max(0, d.offsetTop - body.offsetTop); else node.scrollTop = Math.max(0, d.offsetTop - 8); };
     const fold = (id, title) => {
       const d = el('details', 'sp-fold'), s = el('summary'), value = el('i'), note = el('div', 'hint sp-note'), box = el('div', 'sp-in');
       d.dataset.fold = id; s.append(el('span', '', title), value); note.hidden = true; d.append(s, note, box);
@@ -207,7 +258,7 @@
     const space = window.DBLiteSpace;
     let syncShow = null;
     if (showOptions.length) {
-      const block = el('div', 'row sp-show'), label = el('label', '', 'Show'), tiles = el('div', 'levels'), hint = el('div', 'hint sp-show-hint'), why = el('span');
+      const block = el('div', 'row sp-show'), label = el('label', '', 'Duel animation style'), tiles = el('div', 'levels'), hint = el('div', 'hint sp-show-hint'), why = el('span');
       let restoreStanding = false, dismissed = '';
       const back = button('', () => {
         endTrial();
@@ -230,7 +281,7 @@
         draw();
       };
       const made = showOptions.map(([id, name, line, path]) => { const t = button('', () => pick(id), 'level'); t.dataset.level = id; t.title = line; t.append(C() ? C().drawn(path, '0 0 74 40') : el('span'), el('b', '', name), el('small', '', line)); tiles.append(t); return t; });
-      hint.append(why, back, ok); block.append(label, tiles, hint); quick.append(block);
+      hint.append(why, back, ok); block.append(label, tiles, el('small', 'sp-scope', 'Classic applies to this screen. Other styles are shared.'), hint); quick.append(block);
       syncShow = () => {
         const classic = Anim()?.get(lookChosen()) === 'db', now = classic ? 'classic' : C()?.get().show;
         for (const t of made) t.setAttribute('aria-pressed', String(t.dataset.level === now));
@@ -256,6 +307,8 @@
 
     // ---------- Colours & background ----------
     const colours = fold('colours', 'Colours & background'), tiles = el('div', 'tiles'), lookRow = el('div', 'acts'), themeHint = el('div', 'hint');
+    // The DuelingBook screen's night mode (user, 2026-12-02): its white panels and menus dark; not shown on the Spellspeed screen.
+    const nightSelect = window.DBLiteDbLayout?.night ? row(colours.box, 'Night mode', choice([['off', 'Off'], ['on', 'On']], v => { window.DBLiteDbLayout.night(v === 'on'); draw(); }), 'Dark panels and menus; the board stays DuelingBook’s.') : null;
     const theme = el('div', 'sp-theme'); theme.append(el('div', 'sp-name', 'Colour theme'), tiles, themeHint, lookRow); colours.box.append(theme);
     const tableSelect = row(colours.box, 'Board style', choice(Object.entries(TABLES), id => { L.setTable(id); draw(); }), 'The shape of the zones and the mat.');
     const zonesSelect = row(colours.box, 'Zone outlines', choice([['default', 'Default'], ['soft', 'Soft'], ['medium', 'Medium'], ['none', 'None']], value => {
@@ -280,6 +333,21 @@
     let syncCardLook = null, cardTextSelect = null, finishSelect = null, surfaceSelect = null;
     if (space) {
       syncCardLook = space.lookControls(cards.box, spaceRow, choice);
+      if (space.setSleeve) {
+        const input = el('input'), actions = el('div', 'acts');
+        input.type = 'file'; input.accept = 'image/jpeg,image/png,image/webp'; input.hidden = true;
+        const choose = button('Choose image…', () => input.click());
+        const save = async file => {
+          choose.disabled = remove.disabled = true;
+          try { await space.setSleeve(file); say(file ? 'Sleeve applied.' : 'Sleeve removed.'); }
+          catch (error) { say(error.message || 'Unable to save sleeve.'); }
+          finally { input.value = ''; choose.disabled = remove.disabled = false; remove.hidden = !space.hasSleeve(); draw(); }
+        };
+        const remove = button('Remove', () => save(null)); remove.hidden = !space.hasSleeve();
+        input.addEventListener('change', () => { if (input.files[0]) save(input.files[0]); });
+        actions.append(choose, remove, input);
+        row(cards.box, 'Sleeve image', actions, 'Your card backs on this device. The image is cropped to fit.');
+      }
       finishSelect = cards.box.querySelector('#dblite-appearance-cardfinish');
       // DBuddy's rarities dress DuelingBook's own cards; this view draws its own, so they wear our finish (user, 2026-12-01).
       if (window.DBLiteRules?.dbuddy?.().foils) {
@@ -389,9 +457,11 @@
         lighter.value = space.lighterEffects();
         const reason = lighter.value === 'on' ? 'You enabled lighter effects.' : space.slowTable()
           ? 'Auto enabled lighter effects after slow frames in this duel.' : 'Auto enabled lighter effects based on the hardware reported by your browser.';
-        lighter.parentElement.querySelector('.hint').textContent = space.lowPower()
+        const note = lighter.parentElement.querySelector('.hint');
+        note.textContent = space.lowPower()
           ? reason + ' Table foil stays still, shadows are reduced and figures return to their cards. Choose Off for full effects.'
           : lighter.value === 'auto' ? 'Full effects are active. Auto can simplify them if the table slows down.' : 'Full effects are active.';
+        lighter.parentElement.dataset.effective = space.lowPower() ? 'Lighter' : 'Full';
       }
       for (const fn of [...motionSync, ...helpSync]) fn();
       const db = window.DBLiteDbLayout?.chosen() === 'db', mode = L.root()?.dataset.mode || 'wide', classic = level === 'classic';
@@ -419,8 +489,10 @@
         zonesSelect.value = value === 'db' || value === 'theme' ? 'default' : value;
       }
       zonesSelect.parentElement.hidden = !window.DBLiteDbLayout?.zones;
+      const night = db && !!nightSelect && window.DBLiteDbLayout.night();
+      if (nightSelect) { nightSelect.value = night ? 'on' : 'off'; nightSelect.parentElement.hidden = !db; }
       photo.sync(); colourMore.node.hidden = !F.get();
-      colours.value.textContent = `${trial?.preset.look ? trial.preset.look.name : now ? name || L.name() : 'Spellspeed'} · ${F.get() ? 'picture' : 'no picture'}`;
+      colours.value.textContent = `${night ? 'Night · ' : ''}${trial?.preset.look ? trial.preset.look.name : now ? name || L.name() : 'Spellspeed'} · ${F.get() ? 'picture' : 'no picture'}`;
       // Motion: under Classic only Speed (DuelingBook's moves are never slower than its own: no Slow, own-duel.js); figures and summon
       // effects only in a wide window (cast.js view()).
       if (motion) {

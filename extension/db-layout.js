@@ -19,6 +19,16 @@
   const HAND_W = 100, HAND_H = 145, HAND_Y = 603, OPP_HAND_Y = -21, RAISE = 18;
   const TABLE_BEFORE = 'spellspeed-table-before-dblook';
   const WATCH_GAP = 8;
+  const NIGHT_KEY = 'spellspeed-dblook-night';
+  const nightOn = () => { try { return localStorage.getItem(NIGHT_KEY) === 'on'; } catch { return false; } };
+  // On the view's root (its copies, Solo buttons, lists, boxes) and on the page (the menus open on the body).
+  function markNight(root, on) {
+    const html = document.documentElement.classList;
+    if (html.contains('dblite-own-dbnight') !== on) html.toggle('dblite-own-dbnight', on);
+    if (!root) return;
+    if (on && root.dataset.dbNight !== '') root.dataset.dbNight = '';
+    else if (!on && 'dbNight' in root.dataset) delete root.dataset.dbNight;
+  }
   let chosen = '', style = null, rootNow = null, sheet = '', key = '', host = null, made = '';
   // This tab drew the look (and so may give the saved table back): another tab's siding or first-player screen called off() and used up
   // the table this one saved (audit A #9).
@@ -143,7 +153,7 @@
     }).join('') : '';
     const strokes = lines ? field.map(([x, y, w, h, who, , grid]) => {
       const inset = custom ? (grid ? 3 : 1.5) : 0, r = custom ? 4 / k : 6;
-      const width = custom ? `stroke-width="${medium ? 1.5 : 1}" vector-effect="non-scaling-stroke"` : 'stroke-width="2.5"';
+      const width = custom ? `stroke-width="${medium ? 1.5 : 1}" vector-effect="non-scaling-stroke"` : 'stroke-width="2"';
       const opacity = medium ? (deco.theme ? 0.85 : 0.72) : soft ? (deco.theme ? 0.6 : 0.35) : 1;
       return `<rect x="${f(x + inset)}" y="${f(y + inset)}" width="${f(w - 2 * inset)}" height="${f(h - 2 * inset)}" rx="${f(r)}" stroke="${colour(who)}" stroke-opacity="${opacity}" ${width}/>`;
     }).join('') : '';
@@ -230,7 +240,7 @@ html.dblite-dbuddy-theme${own.slice(4)} .od-dock>.od-draw.plus{background:var(--
 ${m}{background:none;border:0;border-radius:0;padding:0;box-shadow:none;gap:0;width:max-content;overflow-x:hidden;min-width:${u(59)};max-width:calc(100vw - 16px);font:${u(11)}/normal "Arial Rounded MT Bold",Arial,sans-serif;color:#000;text-align:center}
 ${m}.od-dbmenu{max-width:calc(100vw - 16px)}
 ${m} :is(.od-acts,.od-group,.od-act,.od-col){display:flex;flex-direction:column;flex-wrap:nowrap;gap:0}
-${m} .od-btn{display:block;width:100%;box-sizing:border-box;min-height:${u(14)};height:auto;min-width:0;margin:0;padding:0 ${u(1)};border:0;border-radius:${u(1.25)} ${u(1.25)} 0 0;background:#ffffffb0;box-shadow:inset 0 1px #ffffffa6;color:#000;font:inherit;line-height:${u(14)};font-variant-caps:normal;letter-spacing:normal;text-align:center;text-shadow:none;white-space:normal;overflow-wrap:anywhere;cursor:pointer}
+${m} .od-btn{display:block;width:100%;box-sizing:border-box;min-height:${u(14)};height:auto;min-width:0;margin:0;padding:0;border:0;border-radius:${u(1.25)} ${u(1.25)} 0 0;background:#ffffffb0;box-shadow:inset 0 1px #ffffffa6;color:#000;font:inherit;line-height:${u(14)};font-variant-caps:normal;letter-spacing:normal;text-align:center;text-shadow:none;white-space:normal;overflow-wrap:anywhere;cursor:pointer}
 ${m} .od-btn:is(:hover,:focus-visible):not(:disabled){background:#ff8484b0;color:#000;outline:none}${m} .od-btn:active:not(:disabled){background:#ff5353b0}
 ${m} :is(.od-head,.od-hint){width:0;min-width:100%;box-sizing:border-box}${m} .od-head{justify-content:center;padding:${u(1)} ${u(4)} ${u(2)}}${m} .od-head b{font:inherit;font-size:${u(12)};color:#fff;text-shadow:0 0 2px #000}
 ${m} .od-gt{box-sizing:border-box;margin:0;padding:${u(3)} ${u(4)} ${u(1)};font:inherit;font-size:${u(9)};color:#fff;text-shadow:0 0 2px #000}
@@ -285,6 +295,42 @@ ${m} input{position:absolute;left:${u(74.7)};top:${u(141.5)};width:${u(450)}!imp
 ${m} .choices{position:absolute;left:${u(74.7)};top:${u(141.5)};width:${u(450)};max-height:${u(64)};overflow:auto;display:flex;flex-wrap:wrap;gap:${u(3)}}
 ${m} .choices>.od-mi{min-height:0;height:${u(30)};padding:0 ${u(8)};border:1px solid gray;border-radius:${u(3)};background:linear-gradient(0deg,#aaa,#fff);color:#000;font:${u(16)} Arial,sans-serif}
 ${m} .choices>.od-mi.on{background:linear-gradient(0deg,#ff8484,#fff)}`;
+  }
+  // Night mode (night() below): DuelingBook's white and light-grey surfaces of this look dark; its cards, pictures, field, Life Points
+  // bars and avatars as they are. Each rule needs the look's class and the night class (on the page: the menus open on the body), so
+  // nothing reaches the Spellspeed look or DuelingBook's own screen. Text #e6e8ee on #1d2027 is about 13:1, #a9b0bf 7:1, #6fb3ff 7.5:1.
+  // DuelingBook writes chat names as <font color="#FF0000|#0000FF|#000000"> (its client, v939), and the replay's chat (own-duel.js replayDbParts, black text, #555555 for watchers) the same: lighter here
+  // (#ff7a7a 6:1, #7ab8ff 8:1). Its lines without a name (the match score "(0-0-0)") are #777777 (3.6:1 here): the muted grey; its
+  // purple #660099 and black written as an inline style (watchers, likes) too.
+  // Its OK and Cancel pictures are grey with black words: inverted, as dark buttons; Yes and No keep their colours.
+  function nightCss(at) {
+    // A DBuddy theme wins over Night (user, 2026-12-02): the night rules stand aside while one is on.
+    const h = 'html.dblite-own-dbnight.dblite-own-dblook:not(.dblite-dbuddy-theme)', n = `${h} .dblite-own[data-look=db][data-db-night]`, c = `${n}>.od-dbc`;
+    const m = `${h}:not(.dblite-own-ssmenu) .od-menu.od-list`;
+    return `
+${h}{--dbn-panel:#1d2027;--dbn-raised:#2a2f3a;--dbn-border:#3a4150;--dbn-text:#e6e8ee;--dbn-muted:#a9b0bf;--dbn-link:#6fb3ff;--dbn-hover:#343b4a;--dbn-sel:#3d4a63}
+${c}{color-scheme:dark}
+${c} :is([data-db-id=watchers],.textarea,.cout_txt,.textinput,.scrollpane,.list,.users,textarea,input:not([type=checkbox]):not([type=radio]),select){background-color:var(--dbn-panel)!important;background-image:none!important;color:var(--dbn-text)!important;border-color:var(--dbn-border)!important}
+${c} :is(.button,.button.proxy,[data-db-id$=_btn].button){background:var(--dbn-raised)!important;border-color:var(--dbn-border)!important;color:var(--dbn-text)!important;text-shadow:none!important}
+${c} .button:hover{background:var(--dbn-hover)!important}
+${c} .dblite-card-ref,${c} .dblite-card-ref:hover{color:var(--dbn-link)!important}
+${n}>.od-rpchat{color:var(--dbn-text)}
+${n}>:is(.od-dbc,.od-rpchat) font:is([color="#FF0000" i],[color=red i]){color:#ff7a7a}${n}>:is(.od-dbc,.od-rpchat) font:is([color="#0000FF" i],[color=blue i]){color:#7ab8ff}
+${n}>:is(.od-dbc,.od-rpchat) font:is([color="#000000" i],[color=black i]){color:var(--dbn-text)}${n}>:is(.od-dbc,.od-rpchat) font:is([color="#555555" i],[color="#777777" i]){color:var(--dbn-muted)}
+${n}>:is(.od-dbc,.od-rpchat) font[color="#660099" i]{color:#c38bff}
+${c} :is(.cout_txt,[data-db-id=watchers],.textarea) :is([style*="color:#000000" i],[style*="color: #000000" i],[style*="color:black" i],[style*="color: black" i],[style*="color: rgb(0, 0, 0)"]){color:var(--dbn-text)!important}
+${c} :is(.cout_txt,[data-db-id=watchers],.textarea) [style*="#660099" i]{color:#c38bff!important}
+${n}>.od-modal .od-row>.od-btn:is([data-answer=ok],[data-answer=cancel]){filter:invert(1) hue-rotate(180deg) brightness(1.15)}
+${c} .os-scrollbar .os-scrollbar-track{background-color:#ffffff12!important}${c} .os-scrollbar .os-scrollbar-handle{background:#5a6274!important}
+${n} :is(.od-dbtools,.od-dbsolo)>button,${n}>.od-dbsolo button,${n}>.od-dbquick,${n} .od-dock>.od-draw.plus,${n} .od-viewer-head .od-btn:not([data-act=close-viewer]){background:var(--dbn-raised)!important;border-color:var(--dbn-border)!important;color:var(--dbn-text)!important}
+${n} :is(.od-dbtools,.od-dbsolo)>button:hover,${n}>.od-dbsolo button:hover:not(:disabled),${n}>.od-dbquick:hover,${n} .od-dock>.od-draw.plus:hover{background:var(--dbn-hover)!important}
+${n} .od-viewer-grid{background:#1d2027e6}
+${n}>.od-modal input{background:var(--dbn-panel)!important;border-color:var(--dbn-border)!important;color:var(--dbn-text)!important}
+${n}>.od-modal .choices>.od-mi{background:var(--dbn-raised);border-color:var(--dbn-border);color:var(--dbn-text)}${n}>.od-modal .choices>.od-mi.on{background:var(--dbn-sel)}
+${m} .od-btn{background:#2a2f3ae6;box-shadow:inset 0 1px #ffffff14,inset 0 -1px var(--dbn-border);color:var(--dbn-text)}
+${m} .od-btn:is(:hover,:focus-visible):not(:disabled){background:var(--dbn-hover);color:#fff}${m} .od-btn:active:not(:disabled){background:var(--dbn-sel)}
+${m} .od-btn:disabled{color:var(--dbn-muted)}
+${n},${h} .od-menu{scrollbar-color:#4a5266 transparent}${c} :is(.textarea,.cout_txt,.scrollpane,textarea),${n} .od-viewer-grid,${h} .od-menu{scrollbar-width:thin}`;
   }
   // (Above: with a DBuddy theme on, our menus and lists take its colours as it gives DuelingBook's own (its #card_menu buttons: --dbt-raised,
   // 50 % accent on hover, 70 % pressed, --dbt-text; #view: --dbt-raised, --dbt-surface at 55 %; read from DBuddy 2.2.3's rules).)
@@ -366,14 +412,18 @@ ${own} .od-hand{position:absolute!important;left:${hand.left}px!important;top:${
 ${own} .od-opphand{position:absolute!important;left:${at.x}px!important;top:${at.y}px!important;width:${px(WIDTH * k)};height:${px(HAND_H * k)};clip-path:none!important;overflow:visible}
 ${own}{--db-raise:${px(RAISE * k)}}
 ${own} :is(.od-hand,.od-opphand) .od-card,${own} .od-cell.pile>.od-card{border:0!important}
-${own}:not([data-mode=phone]) .od-hand>.od-card{transition-duration:.3s,70ms,.12s}
+/* The hover rise is instant, as DuelingBook's own (its showMenu sets the card's top, no tween), so the rise is drawn whole in the first
+   frame after the pointer reaches the card, whatever runs after that frame (the card panel, the menu). A 70 ms rise showed nothing in
+   that frame, and its next frames waited for that work: 58 ms from the pointer to the first moved frame, 426 ms at 4x CPU; 8-13 and
+   47-61 ms now (fix-hover 2026-12-02). */
+${own}:not([data-mode=phone]) .od-hand>.od-card{transition-duration:.3s,0s,.12s}
 ${own}:not([data-mode=phone]) .od-hand .od-card:is(:hover,.od-held){translate:0 ${px(-RAISE * k)}!important;--od-lift:${px(RAISE * k)}}
 ${own}>:not(.od-figs),${own} .od-stage>:not(.od-board):not(.od-hand):not(.od-opphand):not(canvas),${own} .od-card,${own} .od-cell.pile,${own} .od-cell>*{pointer-events:auto}
 ${own}>.od-figs{pointer-events:none!important}
 ${own}>.od-stage,${own} .od-cell>:is(.od-lb,.od-used){pointer-events:none}
 ${own}.od-dragging :is(.od-cell,.od-hand,.od-opphand),${own}.od-choosing .od-cell,${own} .od-cell.lit{pointer-events:auto}
 ${own} .od-stage>:is(.od-arc,.od-viewer,.od-fan).aside,${own}.drag-viewer .od-stage>:is(.od-arc,.od-viewer,.od-fan),${own}.drag-viewer .od-stage>:is(.od-arc,.od-viewer,.od-fan) .od-card{pointer-events:none!important}
-${own} .od-stage>.od-arc{background:#0a1024f5;box-shadow:0 12px 28px #000b,0 0 0 1px #2e3960}
+${own} .od-stage>.od-arc{background:rgb(10 16 36 / var(--od-alpha,.75));box-shadow:0 12px 28px #000b,0 0 0 1px #2e3960}
 ${own}>.dblite-look-editor{position:absolute!important;left:8px;top:8px;bottom:8px;width:min(300px,92vw);z-index:40}
 ${own}>.od-dbtools{position:fixed;display:flex;flex-direction:column;gap:6px;width:96px;z-index:30;pointer-events:auto}
 ${own}>.od-dbtools>button{box-sizing:border-box;height:26px;margin:0;padding:0 8px;border:1px solid gray;border-radius:4px;background:linear-gradient(0deg,#aaa,#fff);color:#000;font:12px Arial,sans-serif;text-align:left;white-space:nowrap;cursor:pointer}
@@ -389,6 +439,7 @@ ${menus(at)}
 ${lists(at)}
 ${dialogs(at)}
 ${soloCss(at)}
+${nightCss(at)}
 ${fieldDeco(at, deco, links, spots)}
 ${replayFieldCss(own, at, replayBoard, spots, deco)}
 ${own}>.od-dbfinish{position:fixed;z-index:2;pointer-events:none;overflow:hidden}${own}>.od-dbfinish>.face{position:absolute;inset:0;overflow:hidden;border-radius:inherit;pointer-events:none}
@@ -453,10 +504,18 @@ ${cells.join('\n')}`;
   function markRoot(root, name, on) {
     if (root.classList.contains(name) !== on) root.classList.toggle(name, on);
   }
+  // The Watcher button is a switch: it says what a click does (player, 2026-12-02: "it didn't close it").
+  function watchState(watch) {
+    const open = !watch.hidden && !!window.DBLiteWatch?.drawerOpen?.();
+    if (watch.getAttribute('aria-pressed') === String(open)) return;
+    watch.setAttribute('aria-pressed', String(open));
+    watch.title = open ? 'Close the Watcher' : 'Open the Watcher';
+    watch.setAttribute('aria-label', watch.title);
+  }
   function tools(root, at) {
     if (!toolsBox) {
       toolsBox = document.createElement('div'); toolsBox.className = 'od-dbtools';
-      const make = (label, title, run, cls) => { const b = document.createElement('button'); b.type = 'button'; b.className = cls; b.textContent = label; b.title = title; b.dataset.icon = label[0]; b.setAttribute('aria-label', title); b.addEventListener('click', run); return b; };
+      const make = (label, title, run, cls) => { const b = document.createElement('button'); b.type = 'button'; b.className = cls; b.textContent = label; b.title = title; b.dataset.icon = label[0]; b.setAttribute('aria-label', title); b.addEventListener('click', event => { run(event); if (cls === 'watch') watchState(b); }); return b; };
       toolsBox.append(make('⌕ Find card', 'Find a card', () => document.querySelector('.dblite-find-card')?.click(), 'find'),
         make('⚙ Customize', 'Customize: look, card menu, card text', () => window.DBLiteAppearance?.show(), 'look'),
         make('◉ Watcher', 'Open the Watcher', () => { if (soloWatcher()) window.DBLiteWatch.openSolo(); else window.DBLiteWatch?.drawer?.(); }, 'watch'));
@@ -474,6 +533,7 @@ ${cells.join('\n')}`;
     const find = toolsBox.querySelector('.find'), watch = toolsBox.querySelector('.watch');
     find.hidden = !findShown() || !document.querySelector('.dblite-find-card');
     watch.hidden = !watcherAvailable();
+    watchState(watch);
     markRoot(root, 'od-wdb', !watch.hidden);
     toolsBox.classList.toggle('narrow', !wide);
     Object.assign(toolsBox.style, wide ? { left: `${at.x - 104}px`, top: `${Math.round(at.y + 8)}px` } : { left: `${at.x + 2}px`, top: `${Math.round(at.y + 2)}px` });
@@ -617,6 +677,7 @@ html.dblite-own-dblook:not(.dblite-dbuddy-theme) .dblite-own[data-look=db]>.od-d
     stopRest(); hovered = null;
     const html = document.documentElement.classList;
     if (html.contains('dblite-own-dblook')) html.remove('dblite-own-dblook');
+    markNight(root, false);
     if (host) { window.DBLiteDbMirror?.stop(); host.remove(); }
     finishOff();
     toolsBox?.remove(); unscene();
@@ -674,6 +735,7 @@ html.dblite-own-dblook:not(.dblite-dbuddy-theme) .dblite-own[data-look=db]>.od-d
     if (root.dataset.layout !== 'db') root.dataset.layout = 'db';
     if (root.dataset.look !== 'db') root.dataset.look = 'db';
     if (!html.contains('dblite-own-dblook')) html.add('dblite-own-dblook');
+    markNight(root, nightOn());
     if (html.contains('dblite-own-under')) html.remove('dblite-own-under');
     // Spellspeed's themes of DuelingBook's screen stay off our copies of it (content.js puts them back when the look ends).
     for (const cls of ['dbetter-night', 'dbetter-dark-boxes', 'dblite-hide-screenshot']) if (html.contains(cls)) html.remove(cls);
@@ -765,6 +827,8 @@ html.dblite-own-dblook:not(.dblite-dbuddy-theme) .dblite-own[data-look=db]>.od-d
   const previewName = p => p.querySelector('.name_txt')?.textContent || '';
   const previewSig = p => `${previewName(p)}|${p.querySelector('img.pic')?.getAttribute('src') || ''}`;
   const previewGone = p => !p.isConnected || p.style.display === 'none' || p.style.opacity === '0';
+  // The stage the panel's box was read for (finishPlace), and that box (finishShow).
+  let finStage = '', finCache = null;
   function finishOff() { if (!fin) return; fin.watch.disconnect(); fin.stage.remove(); fin = null; }
   function finishShow(rare) {
     const R = window.DBLiteRarity, source = document.getElementById('preview'), root = rootNow;
@@ -773,15 +837,24 @@ html.dblite-own-dblook:not(.dblite-dbuddy-theme) .dblite-own[data-look=db]>.od-d
     if (fin?.source === source && fin.sig === sig && fin.rare === rare) return;
     finishOff();
     // During a replay the visible panel is scaled to the space above the timeline. The hidden native stage uses the whole window.
-    window.DBLiteDbMirror?.flush?.();
-    const anchor = window.DBLiteDbMirror?.copyOf?.(source) || source;
-    const box = anchor.getBoundingClientRect(); if (!box.width || !box.height) return;
+    // The panel's box is read once per stage, window size and DuelingBook's own placing of its preview (its inline style, opacity
+    // aside): read after each card's preview, it forced a layout of the whole page just after the hovered card was drawn (2 x 33 ms
+    // a card at 4x CPU, fix-hover 2026-12-02).
+    const stageNow = `${finStage}|${innerWidth}x${innerHeight}|${(source.getAttribute('style') || '').replace(/opacity:[^;]*;?/g, '')}`;
+    let anchor = finCache?.key === stageNow && finCache.anchor.isConnected ? finCache.anchor : null, box = anchor ? finCache.box : null;
+    if (!anchor) {
+      window.DBLiteDbMirror?.flush?.();
+      anchor = window.DBLiteDbMirror?.copyOf?.(source) || source;
+      box = anchor.getBoundingClientRect(); if (!box.width || !box.height) return;
+      finCache = { key: stageNow, anchor, box };
+    }
     R.install();
     const stage = document.createElement('div'), face = document.createElement('div'), copy = source.cloneNode(true), name = source.querySelector('.name_txt')?.textContent.trim() || '';
     stage.className = 'od-dbfinish sp-rare-card'; stage.setAttribute('aria-hidden', 'true'); stage.setAttribute('aria-label', name); face.className = 'face';
     copy.removeAttribute('id'); copy.removeAttribute('style'); copy.querySelectorAll('[id]').forEach(n => n.removeAttribute('id'));
     face.append(copy); stage.append(face);
-    fin = { stage, copy, source, anchor, sig, rare, name: previewName(source), at: '', box: null, lit: false };
+    // Its box is the one just read or kept for this stage (at), so the next redraw's finishPlace does not read it again.
+    fin = { stage, copy, source, anchor, sig, rare, name: previewName(source), at: finStage, box: null, lit: false };
     // DuelingBook sets the card's picture a moment after the rest (seen live): the same card is copied again; another card ends it.
     fin.watch = new MutationObserver(() => {
       if (!fin) return;
@@ -804,8 +877,9 @@ html.dblite-own-dblook:not(.dblite-dbuddy-theme) .dblite-own[data-look=db]>.od-d
   }
   // The stage moved (a resize): the copy follows the panel; read only when it did.
   function finishPlace(at) {
-    if (!fin) return;
     const key = [at.x, at.y, at.k].map(v => v.toFixed(2)).join();
+    if (finStage !== key) { finStage = key; finCache = null; }
+    if (!fin) return;
     if (fin.at === key) return;
     const box = fin.anchor.getBoundingClientRect(); if (!box.width) { finishOff(); return; } finishBox(box);
     fin.at = key;
@@ -830,5 +904,14 @@ html.dblite-own-dblook:not(.dblite-dbuddy-theme) .dblite-own[data-look=db]>.od-d
     }
     return zoneStyle(look);
   }
-  window.DBLiteDbLayout = { lay, off, choose, chosen: () => chosen, places, stage, centres, book: bookOn, booking: () => book, bookPlaces, zones };
+  // Night mode (user, 2026-12-02: "a night mode is something people would like"): this look's panels and menus dark, the board
+  // DuelingBook's. Off by default; one class and one attribute switch nightCss(), so a change shows at once, with no redraw.
+  function night(value) {
+    if (value === true || value === false) {
+      try { if (value) localStorage.setItem(NIGHT_KEY, 'on'); else localStorage.removeItem(NIGHT_KEY); } catch {}
+      if (rootNow?.dataset.look === 'db') markNight(rootNow, value);
+    }
+    return nightOn();
+  }
+  window.DBLiteDbLayout = { lay, off, choose, chosen: () => chosen, places, stage, centres, book: bookOn, booking: () => book, bookPlaces, zones, night };
 })();

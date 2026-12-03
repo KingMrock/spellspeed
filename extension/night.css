@@ -1000,7 +1000,7 @@ html:where(:not(.dblite-dbuddy-theme)).dbetter-night :is(
   input[type="number"], input[type="date"], input[type="tel"], input[type="url"],
   textarea, select, option, optgroup, .textinput, .textarea, .combobox,
   .combobox_background, .comboboxlike, .decklist_decks, .combo_item, .autocomplete .list, .autocomplete .cell
-):not(.card *, .cardfront *, .cardback *):not(:where(.dblite-solo-settings *)) {
+):not(.card *, .cardfront *, .cardback *, .dblite-look-editor *):not(:where(.dblite-solo-settings *)) {
   background-color:var(--ssp-native-2b3234) !important;
   background-image:none !important;
   color:var(--ssp-native-e6eeea) !important;
@@ -1561,10 +1561,10 @@ html.dbetter-night .dblite-odds select{background:var(--ssp-input)!important;col
 .dblite-siding-tile .dblite-siding-tile-cards{padding-left:90px}
 .dblite-siding-tile small{font-size:11px;color:var(--ssp-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dblite-siding-tile .dblite-siding-tile-note{font-style:italic}
-.dblite-siding-actions{display:flex;gap:6px}
+.dblite-siding-actions{display:flex;flex-wrap:wrap;gap:6px}
 .dblite-odds .dblite-siding-new{flex:1;min-height:28px;font-weight:600}
-.dblite-odds .dblite-siding-export{flex:none;min-height:28px;padding:0 12px}
-.dblite-odds .dblite-siding-export:disabled{opacity:.45;cursor:default}
+.dblite-odds .dblite-siding-export,.dblite-odds .dblite-siding-images{flex:none;min-height:28px;padding:0 12px}
+.dblite-odds .dblite-siding-export:disabled,.dblite-odds .dblite-siding-images:disabled{opacity:.45;cursor:default}
 .dblite-odds .dblite-siding-new:disabled{opacity:.45;cursor:default}
 /* Side plans on DuelingBook's siding screen between games (constructor.js duelSideControls). */
 .dblite-duel-side-button{cursor:pointer;padding:0;white-space:nowrap}
@@ -1777,7 +1777,7 @@ html:where(:not(.dblite-dbuddy-theme)).dbetter-dark-boxes:not(.dbetter-night) :i
   #preview_txt, #duel .os_viewport, #chats .os_viewport, #chats .chat_background, #duel_log .log,
   input[type="text"], input[type="password"], input[type="search"], input[type="number"], textarea, select,
   .textinput, .textarea, .combobox, .combobox_background, .decklist_decks, .combo_item, .autocomplete .list, .autocomplete .cell
-):not(.card *, .cardfront *, .cardback *) {
+):not(.card *, .cardfront *, .cardback *, .dblite-look-editor *) {
   background-color:var(--ssp-box) !important;
   background-image:none !important;
   color:var(--ssp-box-text) !important;
@@ -1989,7 +1989,13 @@ html body #deck_constructor .dblite-builder-search .dblite-options input[type=ch
 .dblite-pin-mark {
   position:fixed;z-index:32;box-sizing:border-box;width:20px;height:20px;margin:0;padding:0;
   display:flex;align-items:center;justify-content:center;border-radius:50%;
-  border:1px solid #ffffff55;background:#141a30e6;color:#fff;box-shadow:0 1px 4px #0009;
+  border:1px solid var(--ssp-line,#ffffff55);background:var(--ssp-panel,#141a30e6);color:var(--ssp-text,#fff);box-shadow:0 1px 4px #0009;
   font:12px/1 "Segoe UI Emoji","Apple Color Emoji",sans-serif;cursor:pointer;
 }
-.dblite-pin-mark:hover,.dblite-pin-mark:focus-visible { border-color:#ffcf6b;outline:none; }
+/* The theme's accent marks it (2026-12-02: the gold and navy were the same in every theme). */
+.dblite-pin-mark:hover,.dblite-pin-mark:focus-visible { border-color:var(--ssp-accent,#ffcf6b);outline:none; }
+/* Not pinned: the button waits quietly (touch and keyboard pin with it; a middle click on a card does too). Pinned: full strength. */
+.dblite-pin-mark:not(.is-pinned) { opacity:.55;filter:grayscale(1); }
+.dblite-pin-mark:not(.is-pinned):hover,.dblite-pin-mark:not(.is-pinned):focus-visible { opacity:1; }
+.dblite-pin-mark.is-pinned { border-color:var(--ssp-accent,#ffcf6b); }
+@media (pointer:coarse) { .dblite-pin-mark { width:32px;height:32px;font-size:16px; } }

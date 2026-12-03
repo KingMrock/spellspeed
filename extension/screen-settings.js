@@ -36,7 +36,12 @@
         open('duel');
       }
     }
-    else window.DBLiteOwnDuel?.show();
+    else {
+      window.DBLiteOwnDuel?.show();
+      // Spellspeed <-> DuelingBook (rebuilt) changes no stored setting, so no DBLITE_SETTINGS redraws Customize: its rows that depend on
+      // the table (Duel animation style's Classic is kept per table) are drawn again here (phone QA 2026-12-02: Classic left showing).
+      window.DBLiteAppearance?.redraw?.();
+    }
   }
   function elem(tag, text) {
     const node = document.createElement(tag);
@@ -68,6 +73,16 @@
       .sp-screen-dialog h3{margin:0 0 9px;font:600 16px system-ui}
       .sp-screen-dialog>button{margin-top:8px;background:#334566;padding:6px 12px}
       .sp-screens :focus-visible,.sp-screen-dialog>button:focus-visible{outline:2px solid #ffca64;outline-offset:1px}
+      /* Inside Customize the block takes the panel's own look (looks.js tokens, user 2026-12-02: "follow the theme"): the section
+         switch as its two-way choices (.sp-seg), the select as its selects, the panel's font. */
+      .dblite-appearance .sp-screens :is(.sp-sections button,label,select,p,.sp-all-settings){font-family:inherit}
+      .dblite-appearance .sp-screens .sp-sections{gap:0;padding:0;background:none;border:1px solid var(--ll);border-radius:4px;overflow:hidden}
+      .dblite-appearance .sp-screens .sp-sections button{padding:5px 4px;border-radius:0;color:inherit}
+      .dblite-appearance .sp-screens .sp-sections button+button{border-left:1px solid var(--ll)}
+      .dblite-appearance .sp-screens .sp-sections button[aria-pressed=true]{background:var(--la);color:#111}
+      .dblite-appearance .sp-screens select{padding:2px 6px;background:var(--lg);color:var(--li);border-color:var(--ll);border-radius:3px;font-size:13px}
+      .dblite-appearance .sp-screens p{color:var(--ld)}
+      .dblite-appearance .sp-screens :focus-visible{outline-color:var(--la)}
     `;
     document.head.append(style);
   }
@@ -87,7 +102,7 @@
       label.append(input); parent.append(label); controls.push(() => { input.value = get(); });
       return input;
     }
-    select(table, 'Duel table', [['spellspeed','Spellspeed'],['db','DuelingBook (rebuilt)'],['original','Original DuelingBook']], duel, setDuel);
+    select(table, 'Duel table', [['spellspeed','Spellspeed'],['db','DuelingBook (rebuilt)'],['original','Previous Spellspeed']], duel, setDuel);
     const desc = elem('p'); table.append(desc);
     const nativeOptions = elem('section'); table.append(nativeOptions);
     const native = select(nativeOptions, 'Original table controls', [['duelingbook','DuelingBook controls'],['spellspeed','Spellspeed controls'],['mixed','Custom']], () => R.layoutOf(config) || 'mixed', value => save({ originalLayout: value }));
@@ -126,7 +141,7 @@
       panel.dataset.section = section; panel.dataset.original = String(mode === 'original');
       for (const [id,b] of tabs) b.setAttribute('aria-pressed',String(section === id));
       nativeOptions.hidden = mode !== 'original';
-      desc.textContent = mode === 'original' ? 'DuelingBook runs the duel and its replay player.' :
+      desc.textContent = mode === 'original' ? 'DuelingBook’s own duel screen with Spellspeed’s tools, as before 0.9.5.' :
         mode === 'db' ? 'Spellspeed runs the duel and replay with DuelingBook’s board and controls.' : 'Spellspeed runs the duel and replay on its own table.';
       if (mode !== 'original' && !window.DBLiteOwnDuel && standalone) desc.textContent += ' Loading the table…';
     }
@@ -157,6 +172,12 @@
       e.preventDefault(); e.stopImmediatePropagation(); active.back.click();
     } else if (standalone) { e.preventDefault(); close(); }
   },true);
+  // Android's Back key (MainActivity asks the page first), as Escape: out of All extension settings, or the dialog closed.
+  addEventListener('spellspeed-back', e => {
+    if (e.defaultPrevented) return;
+    if (active?.box.isConnected && !active.back.parentElement.hidden) { e.preventDefault(); active.back.click(); }
+    else if (standalone) { e.preventDefault(); close(); }
+  });
   addEventListener('storage', () => active?.box.isConnected && active.refresh());
   addEventListener('message', e => {
     if (e.source !== window) return;

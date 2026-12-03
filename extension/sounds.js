@@ -106,11 +106,28 @@
     // clicks and key presses (not Escape, not synthetic events) and logs a warning for any earlier start or resume,
     // so both wait for its user activation flag (browsers without it start on any of these events, as before).
     const allowed = () => !navigator.userActivation || navigator.userActivation.hasBeenActive;
-    const resume = () => { if (context?.state === 'suspended' && allowed()) context.resume().catch(() => {}); };
+    const resume = () => { if ((context?.state === 'suspended' || context?.state === 'interrupted') && allowed()) context.resume().catch(() => {}); };
     const gesture = () => { if (!allowed()) return; if (!context && config().sounds) audioContext(true); resume(); };
     for (const type of ['pointerdown', 'keydown']) window.addEventListener(type, gesture, true);
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) resume(); });
-    window.addEventListener('focus', resume);
+    let lastWake = -Infinity;
+    function wakeOutput() {
+      if (document.hidden || !allowed() || !config().sounds || dbuddySounds()) return;
+      const ctx = audioContext();
+      if (!ctx) return;
+      resume();
+      // A running context can still have an idle output device. Prime it before the next cue.
+      const now = performance.now();
+      if (now - lastWake < 250 || !ctx.createBufferSource || ctx.state === 'closed') return;
+      lastWake = now;
+      const pulse = ctx.createBufferSource();
+      pulse.buffer = ctx.createBuffer(1, 1, ctx.sampleRate);
+      pulse.connect(ctx.destination);
+      pulse.onended = () => pulse.disconnect();
+      pulse.start();
+    }
+    document.addEventListener('visibilitychange', wakeOutput);
+    window.addEventListener('focus', wakeOutput);
+    window.addEventListener('pageshow', wakeOutput);
     // DuelingBook's mute (its cross over the speaker) is read just after a frame is painted, never inside DuelingBook's own work: read as a
     // sound played, it laid the whole page out in the middle of DuelingBook's answer (fb5-draw, 2026-11-28: 1.6-17.7 ms in a draw's answer,
     // before the frame that shows the card). Each sound asks for a fresh read, and so does a click (the mute is a click); only the first is read at once.
